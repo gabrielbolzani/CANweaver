@@ -69,9 +69,12 @@ class CANWorker(QThread):
                 time.sleep(0.5)
 
     def _run_hardware(self):
+        bus = self.bus
         try:
-            while self.running:
-                msg = self.bus.recv(timeout=0.1)
+            while self.running and bus is not None:
+                msg = bus.recv(timeout=0.1)
+                if not self.running:
+                    break
                 if msg and msg.arbitration_id is not None:
                     current_time = time.time()
                     can_id = msg.arbitration_id
@@ -91,7 +94,8 @@ class CANWorker(QThread):
                     self.last_timestamps[can_id] = current_time
                     self.frame_received.emit(can_id, freq, list(msg.data))
         except Exception as e:
-            self.error_occurred.emit(f"Erro no barramento CAN: {e}")
+            if self.running:
+                self.error_occurred.emit(f"Erro no barramento CAN: {e}")
             self.running = False
 
     @staticmethod
@@ -365,12 +369,17 @@ class CANWorker(QThread):
 
     def stop(self):
         self.running = False
-        if self.bus:
+        # Aguarda o loop de recv() encerrar antes de fechar o descritor do barramento,
+        # evitando EBADF (Error Code 9) ao desconectar.
+        if self.isRunning() and QThread.currentThread() is not self:
+            self.wait(500)
+        bus = self.bus
+        self.bus = None
+        if bus:
             try:
-                self.bus.shutdown()
+                bus.shutdown()
             except Exception:
                 pass
-            self.bus = None
 
     def pause_playback(self):
         self.playback_paused = True

@@ -317,7 +317,7 @@ def bring_up_socketcan(
     channel: str,
     bitrate: int,
     listen_only: bool = False,
-    restart_ms: int = 100,
+    restart_ms: int = 0,
     loopback: bool = False,
     sample_point: float | None = None
 ) -> tuple[bool, str]:
@@ -325,6 +325,7 @@ def bring_up_socketcan(
     Configura e sobe a interface SocketCAN no Linux (ip link set ...).
     Executa a sequência em uma única invocação para solicitar autorização administrativa
     (pkexec/polkit) apenas UMA vez, em vez de disparar múltiplos pop-ups de senha.
+    Faz fallback automático sem 'restart-ms' para drivers que não o suportam (ex: gs_usb / candleLight).
     Retorna (sucesso: bool, mensagem: str).
     """
     if sys.platform == "win32":
@@ -332,21 +333,33 @@ def bring_up_socketcan(
 
     channel = channel.strip() or "can0"
 
-    # Montar parâmetros de configuração CAN
-    config_opts = ["type can", f"bitrate {bitrate}"]
-    if restart_ms > 0:
-        config_opts.append(f"restart-ms {restart_ms}")
-    if listen_only:
-        config_opts.append("listen-only on")
-    if loopback:
-        config_opts.append("loopback on")
-    if sample_point and 0.0 < sample_point < 1.0:
-        config_opts.append(f"sample-point {sample_point}")
+    # Interfaces virtuais (vcan) não aceitam bitrate/type can — basta subir
+    if channel.startswith("vcan"):
+        ok, out = run_privileged_command(["ip", "link", "set", channel, "up"])
+        if ok:
+            return True, f"Interface virtual {channel} iniciada com sucesso!"
+        return False, f"Não foi possível subir {channel}: {out}"
 
-    opts_str = " ".join(config_opts)
+    # Montar parâmetros de configuração CAN (sem e com restart-ms)
+    base_opts = ["type can", f"bitrate {bitrate}"]
+    if listen_only:
+        base_opts.append("listen-only on")
+    if loopback:
+        base_opts.append("loopback on")
+    if sample_point and 0.0 < sample_point < 1.0:
+        base_opts.append(f"sample-point {sample_point}")
+
+    base_opts_str = " ".join(base_opts)
+
+    if restart_ms > 0:
+        opts_with_restart = " ".join(base_opts + [f"restart-ms {restart_ms}"])
+        # Tenta com restart-ms; se o driver não suportar (ex: gs_usb/candleLight), aplica sem restart-ms
+        cfg_cmd = f"(ip link set {channel} {opts_with_restart} 2>/dev/null || ip link set {channel} {base_opts_str})"
+    else:
+        cfg_cmd = f"ip link set {channel} {base_opts_str}"
 
     # 1 comando subshell combinado: derruba interface (caso ativa) -> aplica bitrate/opções -> sobe
-    combined_cmd = f"ip link set {channel} down 2>/dev/null; ip link set {channel} {opts_str} && ip link set {channel} up"
+    combined_cmd = f"ip link set {channel} down 2>/dev/null; {cfg_cmd} && ip link set {channel} up"
     ok, out = run_privileged_command(["sh", "-c", combined_cmd])
 
     if ok:
@@ -715,9 +728,12 @@ class SocketCANConfigDialog(QDialog):
         # 3. Restart-ms
         self.sb_restart_ms = QSpinBox()
         self.sb_restart_ms.setRange(0, 10000)
-        self.sb_restart_ms.setValue(100)
+        self.sb_restart_ms.setValue(0)
         self.sb_restart_ms.setSuffix(" ms")
-        self.sb_restart_ms.setToolTip("Recuperação automática caso o hardware entre em Bus-Off (100 ms recomendado). 0 = desativado.")
+        self.sb_restart_ms.setToolTip(
+            "Recuperação automática de Bus-Off. 0 = desativado (recomendado para candleLight / gs_usb, que não suporta restart-ms). "
+            "Outros drivers costumam usar 100 ms."
+        )
         self.sb_restart_ms.valueChanged.connect(self._update_command_preview)
         form.addRow("Auto Restart (Bus-Off):", self.sb_restart_ms)
 
@@ -933,34 +949,92 @@ class SocketCANConfigDialog(QDialog):
         return {"channel": ch, "bitrate": br}
 
 
+class InterfaceComboBox(QComboBox):
+    """QComboBox com rótulos amigáveis que também aceita chaves técnicas ('socketcan', 'slcan', etc.)."""
+
+    def current_key(self) -> str:
+        data = self.currentData()
+        return str(data) if data else self.currentText()
+
+    def findText(self, text: str, flags=Qt.MatchFlag.MatchExactly | Qt.MatchFlag.MatchCaseSensitive) -> int:
+        idx = super().findText(text, flags)
+        if idx >= 0:
+            return idx
+        return self.findData(text)
+
+    def setCurrentText(self, text: str) -> None:
+        idx = self.findData(text)
+        if idx >= 0:
+            self.setCurrentIndex(idx)
+            return
+        super().setCurrentText(text)
+
+
 class ConnectionDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Conectar Dispositivo CAN")
-        self.resize(420, 360)
+        self.resize(520, 440)
 
         is_win = (sys.platform == "win32")
         self.mode = "HARDWARE"
-        self.interface = "slcan" if is_win else "socketcan"
-        self.channel = "COM3" if is_win else "can0"
+        self.interface = "gs_usb" if is_win else "socketcan"
+        self.channel = "0" if is_win else "can0"
         self.bitrate = 500000
         self.playback_file = ""
         self.playback_transmit = False
 
+        # No Linux, detecta automaticamente a interface CAN já ativa (UP) se existir
+        initial_active_bitrate = None
+        if not is_win:
+            detected_cans = get_available_can_interfaces()
+            chosen_can = detected_cans[0] if detected_cans else "can0"
+            for iface_name in detected_cans:
+                st = get_can_interface_status(iface_name)
+                if st.get("state") == "UP":
+                    chosen_can = iface_name
+                    initial_active_bitrate = st.get("bitrate")
+                    break
+            self.channel = chosen_can
+            if initial_active_bitrate:
+                self.bitrate = initial_active_bitrate
+
         self.layout = QFormLayout(self)
+        self.layout.setSpacing(8)
 
         self.cb_mode = QComboBox()
         self.cb_mode.addItems(["Hardware Real", "Simulado", "Playback"])
         self.cb_mode.currentIndexChanged.connect(self.on_mode_change)
 
-        self.cb_interface = QComboBox()
+        self.cb_interface = InterfaceComboBox()
         if is_win:
-            self.cb_interface.addItems(["gs_usb", "slcan", "pcan", "vector", "ixxat", "virtual", "socketcan"])
+            iface_entries = [
+                ("gs_usb", "⭐ gs_usb — Principal no Windows (candleLight / CANable USB)"),
+                ("slcan", "slcan — Makerbase CANable (Serial / Porta COM)"),
+                ("pcan", "pcan — PEAK-System (PCAN-USB)"),
+                ("vector", "vector — Vector (VN16xx / Profissional)"),
+                ("ixxat", "ixxat — HMS / IXXAT (Industrial)"),
+                ("virtual", "virtual — Barramento virtual em memória (Testes)"),
+                ("socketcan", "socketcan — Somente Linux (can0 / vcan0)"),
+            ]
         else:
-            self.cb_interface.addItems(["socketcan", "gs_usb", "slcan", "pcan", "vector", "virtual", "ixxat"])
+            iface_entries = [
+                ("socketcan", "⭐ socketcan — Principal no Linux (candleLight / CANable / can0)"),
+                ("slcan", "slcan — Makerbase CANable (Serial / ttyACM)"),
+                ("gs_usb", "gs_usb — Windows / USB direto (candleLight 1D50:606F)"),
+                ("pcan", "pcan — PEAK-System (PCAN-USB)"),
+                ("vector", "vector — Vector (VN16xx / Profissional)"),
+                ("ixxat", "ixxat — HMS / IXXAT (Industrial)"),
+                ("virtual", "virtual — Barramento virtual em memória (Testes)"),
+            ]
+        for key, label in iface_entries:
+            self.cb_interface.addItem(label, key)
         self.cb_interface.currentIndexChanged.connect(self._on_interface_changed)
 
-        # Canal / Porta serial com botão de autodetecção
+        self.lbl_interface_hint = QLabel()
+        self.lbl_interface_hint.setWordWrap(True)
+
+        # Canal / Porta com botões de detecção (Interfaces CAN no Linux ou Portas Seriais no SLCAN)
         self.chan_widget = QWidget()
         chan_layout = QHBoxLayout(self.chan_widget)
         chan_layout.setContentsMargins(0, 0, 0, 0)
@@ -968,6 +1042,12 @@ class ConnectionDialog(QDialog):
 
         self.txt_channel = QLineEdit(self.channel)
         self.txt_channel.setPlaceholderText("ex: COM3 (Win/Makerbase) ou can0 (Linux)")
+        self.txt_channel.textChanged.connect(self._update_socketcan_status_banner)
+
+        self.btn_detect_can = QPushButton("🔍 Interfaces CAN")
+        self.btn_detect_can.setToolTip("Escolher entre as interfaces CAN detectadas no Linux (ex: can0, can1, vcan0)")
+        self.btn_detect_can.setStyleSheet("padding: 4px 8px; font-size: 11px;")
+        self.btn_detect_can.clicked.connect(self._detect_socketcan_interfaces)
 
         self.btn_detect_ports = QPushButton("🔍 Portas COM/ACM")
         self.btn_detect_ports.setToolTip("Detectar portas seriais disponíveis para adaptadores SLCAN (Makerbase CANable)")
@@ -975,15 +1055,18 @@ class ConnectionDialog(QDialog):
         self.btn_detect_ports.clicked.connect(self._detect_serial_ports)
 
         chan_layout.addWidget(self.txt_channel, 1)
+        chan_layout.addWidget(self.btn_detect_can)
         chan_layout.addWidget(self.btn_detect_ports)
 
-        self.lbl_interface_hint = QLabel()
-        self.lbl_interface_hint.setStyleSheet("color: #38bdf8; font-size: 11px;")
-        self.lbl_interface_hint.setWordWrap(True)
+        self.lbl_can_status = QLabel()
+        self.lbl_can_status.setWordWrap(True)
 
         self.cb_bitrate = QComboBox()
         self.cb_bitrate.addItems(["500000", "250000", "125000", "1000000", "100000", "50000", "20000"])
-        self.cb_bitrate.setCurrentText("500000")
+        if initial_active_bitrate and self.cb_bitrate.findText(str(initial_active_bitrate)) < 0:
+            self.cb_bitrate.addItem(str(initial_active_bitrate))
+        self.cb_bitrate.setCurrentText(str(self.bitrate))
+        self.cb_bitrate.currentTextChanged.connect(self._update_socketcan_status_banner)
 
         self.btn_manage_can = QPushButton("⚡ Iniciar / Configurar Interface CAN (Linux)...")
         self.btn_manage_can.setStyleSheet("background-color: #0f766e; color: white; padding: 6px; border-radius: 4px; font-weight: bold;")
@@ -1022,8 +1105,9 @@ class ConnectionDialog(QDialog):
 
         self.layout.addRow("Modo:", self.cb_mode)
         self.layout.addRow("Interface:", self.cb_interface)
-        self.layout.addRow("Canal/Porta:", self.chan_widget)
         self.layout.addRow("", self.lbl_interface_hint)
+        self.layout.addRow("Canal/Porta:", self.chan_widget)
+        self.layout.addRow("", self.lbl_can_status)
         self.layout.addRow("Velocidade:", self.cb_bitrate)
         self.layout.addRow("", self.btn_manage_can)
         self.layout.addRow("", self.btn_kill_can)
@@ -1036,6 +1120,101 @@ class ConnectionDialog(QDialog):
 
         self.on_mode_change(0)
         self._on_interface_changed()
+
+    def _current_interface_key(self) -> str:
+        return self.cb_interface.current_key()
+
+    def _select_socketcan_channel(self, iface_name: str, active_bitrate: int | None = None):
+        self.txt_channel.setText(iface_name)
+        if active_bitrate:
+            br_str = str(active_bitrate)
+            if self.cb_bitrate.findText(br_str) < 0:
+                self.cb_bitrate.addItem(br_str)
+            self.cb_bitrate.setCurrentText(br_str)
+        self._update_socketcan_status_banner()
+
+    def _detect_socketcan_interfaces(self):
+        if sys.platform == "win32":
+            QMessageBox.information(self, "Interfaces CAN", "SocketCAN está disponível apenas no Linux.")
+            return
+
+        detected = get_available_can_interfaces()
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu { background-color: #27272a; color: #e4e4e7; border: 1px solid #3f3f46; padding: 4px; }
+            QMenu::item { padding: 6px 16px; border-radius: 3px; }
+            QMenu::item:selected { background-color: #3b82f6; color: white; }
+        """)
+        for iface in detected:
+            st = get_can_interface_status(iface)
+            state = st.get("state", "UNKNOWN")
+            br = st.get("bitrate")
+            if state == "UP":
+                badge = f"🟢 ATIVA @ {br} bps" if br else "🟢 ATIVA (UP)"
+            elif state == "DOWN":
+                badge = "🟡 INATIVA (DOWN)"
+            else:
+                badge = "⚪ NÃO ENCONTRADA"
+            act = menu.addAction(f"{iface}  —  {badge}")
+            act.triggered.connect(lambda checked, name=iface, rate=br: self._select_socketcan_channel(name, rate))
+
+        menu.exec(self.btn_detect_can.mapToGlobal(QPoint(0, self.btn_detect_can.height())))
+
+    def _update_socketcan_status_banner(self):
+        is_hw_controls = (
+            self.cb_mode.currentIndex() == 0
+            or (self.cb_mode.currentIndex() == 2 and self.chk_transmit.isChecked())
+        )
+        is_sock = (self._current_interface_key() == "socketcan")
+        show_banner = is_hw_controls and is_sock and (sys.platform != "win32")
+        self.set_row_visible(self.lbl_can_status, show_banner)
+        if not show_banner:
+            return
+
+        ch = self.txt_channel.text().strip() or "can0"
+        st = get_can_interface_status(ch)
+        state = st.get("state", "UNKNOWN")
+        active_br = st.get("bitrate")
+        try:
+            selected_br = int(self.cb_bitrate.currentText().strip())
+        except ValueError:
+            selected_br = 500000
+
+        if state == "UP":
+            if active_br is None or active_br == selected_br:
+                br_txt = f" ({active_br} bps)" if active_br else ""
+                self.lbl_can_status.setText(
+                    f"🟢 <b>{ch} já está ATIVA{br_txt}</b> — conectará direto sem derrubar outros programas."
+                )
+                self.lbl_can_status.setStyleSheet(
+                    "background-color: #062c22; color: #6ee7b7; border-left: 3px solid #10b981; "
+                    "padding: 5px 8px; border-radius: 3px; font-size: 11px;"
+                )
+            else:
+                self.lbl_can_status.setText(
+                    f"⚠️ <b>{ch} já está ATIVA em {active_br} bps</b> (velocidade selecionada: {selected_br} bps). "
+                    "Ao conectar, o programa perguntará se deseja manter ou reiniciar."
+                )
+                self.lbl_can_status.setStyleSheet(
+                    "background-color: #2e2006; color: #fcd34d; border-left: 3px solid #f59e0b; "
+                    "padding: 5px 8px; border-radius: 3px; font-size: 11px;"
+                )
+        elif state == "DOWN":
+            self.lbl_can_status.setText(
+                f"🟡 <b>{ch} encontrada (INATIVA / DOWN)</b> — o CANweaver iniciará a interface ao conectar."
+            )
+            self.lbl_can_status.setStyleSheet(
+                "background-color: #272212; color: #fde68a; border-left: 3px solid #eab308; "
+                "padding: 5px 8px; border-radius: 3px; font-size: 11px;"
+            )
+        else:
+            self.lbl_can_status.setText(
+                f"⚪ <b>Interface '{ch}' não encontrada</b> — conecte o adaptador USB ou use 'Configurar Interface'."
+            )
+            self.lbl_can_status.setStyleSheet(
+                "background-color: #1f1f23; color: #a1a1aa; border-left: 3px solid #52525b; "
+                "padding: 5px 8px; border-radius: 3px; font-size: 11px;"
+            )
 
     def _open_can_manager(self):
         cur_chan = self.txt_channel.text().strip() or "can0"
@@ -1057,6 +1236,7 @@ class ConnectionDialog(QDialog):
                 else:
                     self.cb_bitrate.addItem(br_str)
                     self.cb_bitrate.setCurrentText(br_str)
+        self._update_socketcan_status_banner()
 
     def _take_down_current_can(self):
         ch = self.txt_channel.text().strip() or "can0"
@@ -1065,6 +1245,7 @@ class ConnectionDialog(QDialog):
             QMessageBox.information(self, "Interface Parada", f"✓ {msg}")
         else:
             QMessageBox.warning(self, "Aviso", f"⚠ {msg}")
+        self._update_socketcan_status_banner()
 
     def _detect_serial_ports(self):
         try:
@@ -1095,55 +1276,138 @@ class ConnectionDialog(QDialog):
             QMessageBox.warning(self, "Aviso", f"Não foi possível listar portas seriais: {e}")
 
     def _on_interface_changed(self):
-        """Auxilia na detecção de portas para interfaces seriais como SLCAN (CANable) e SocketCAN."""
-        iface = self.cb_interface.currentText()
+        """Exibe ajuda contextual de cada interface e adapta controles de porta/canal."""
+        iface = self._current_interface_key()
+        is_win = (sys.platform == "win32")
         is_socketcan = (iface == "socketcan")
         is_slcan = (iface == "slcan")
 
-        if is_slcan:
-            self.lbl_interface_hint.setText("💡 <b>Makerbase CANable (SLCAN):</b> Porta serial COM (Windows) ou /dev/ttyACM (Linux). Não requer root.")
-            self.lbl_interface_hint.setVisible(True)
+        style_primary = (
+            "background-color: #062c22; color: #a7f3d0; border-left: 3px solid #10b981; "
+            "padding: 6px 8px; border-radius: 3px; font-size: 11px;"
+        )
+        style_info = (
+            "background-color: #142230; color: #bae6fd; border-left: 3px solid #38bdf8; "
+            "padding: 6px 8px; border-radius: 3px; font-size: 11px;"
+        )
+        style_warn = (
+            "background-color: #2e2006; color: #fcd34d; border-left: 3px solid #f59e0b; "
+            "padding: 6px 8px; border-radius: 3px; font-size: 11px;"
+        )
+
+        if is_socketcan:
+            if is_win:
+                self.lbl_interface_hint.setText(
+                    "⚠️ <b>SocketCAN (somente Linux):</b> Esta opção existe apenas no Linux. "
+                    "No Windows, use <b>gs_usb</b> (candleLight) ou <b>slcan</b> (Makerbase serial)."
+                )
+                self.lbl_interface_hint.setStyleSheet(style_warn)
+            else:
+                self.lbl_interface_hint.setText(
+                    "⭐ <b>SocketCAN (Recomendado no Linux):</b> Usa o driver nativo do kernel (<code>can0</code>, <code>vcan0</code>) "
+                    "para <b>candleLight</b> e <b>Makerbase CANable (firmware candleLight)</b>. "
+                    "Permite vários programas lendo a mesma <code>can0</code> ao mesmo tempo."
+                )
+                self.lbl_interface_hint.setStyleSheet(style_primary)
+            self.btn_detect_ports.setVisible(False)
+            self.btn_detect_can.setVisible(not is_win)
+            self.txt_channel.setPlaceholderText("ex: can0, can1, vcan0")
+            cur = self.txt_channel.text().strip()
+            if not cur or cur.startswith("COM") or cur.startswith("/dev") or cur.isdigit():
+                detected = get_available_can_interfaces() if not is_win else ["can0"]
+                self.txt_channel.setText(detected[0] if detected else "can0")
+        elif is_slcan:
+            self.lbl_interface_hint.setText(
+                "💡 <b>Makerbase CANable (SLCAN / Serial):</b> Use quando o adaptador estiver com firmware serial SLCAN "
+                "(aparece como <code>COM3</code> no Windows ou <code>/dev/ttyACM0</code> no Linux). Não precisa de root."
+            )
+            self.lbl_interface_hint.setStyleSheet(style_info)
             self.btn_detect_ports.setVisible(True)
+            self.btn_detect_can.setVisible(False)
             try:
                 import serial.tools.list_ports
                 ports = [p.device for p in serial.tools.list_ports.comports()]
                 if ports:
                     cur = self.txt_channel.text().strip()
-                    if not cur or cur == "can0" or cur.startswith("can"):
+                    if not cur or cur == "can0" or cur.startswith("can") or cur.startswith("vcan") or cur.isdigit():
                         self.txt_channel.setText(ports[0])
                     self.txt_channel.setPlaceholderText(f"Portas detectadas: {', '.join(ports)}")
                 else:
                     self.txt_channel.setPlaceholderText("ex: COM3 (Win) ou /dev/ttyACM0 (Linux)")
             except Exception:
                 self.txt_channel.setPlaceholderText("ex: COM3 ou /dev/ttyACM0")
-        elif is_socketcan:
-            self.lbl_interface_hint.setText("💡 <b>SocketCAN:</b> Rede CAN nativa do kernel Linux (can0, can1, vcan0).")
-            self.lbl_interface_hint.setVisible(True)
-            self.btn_detect_ports.setVisible(False)
-            self.txt_channel.setPlaceholderText("ex: can0, can1, vcan0")
-            if not self.txt_channel.text() or self.txt_channel.text().startswith("COM") or self.txt_channel.text().startswith("/dev"):
-                self.txt_channel.setText("can0")
         elif iface == "gs_usb":
-            self.lbl_interface_hint.setText("💡 <b>candleLight / Makerbase (gs_usb):</b> Adaptador nativo USB (VID 1D50:606F). No Windows utiliza WinUSB com backend nativo libusb.")
-            self.lbl_interface_hint.setVisible(True)
+            if is_win:
+                self.lbl_interface_hint.setText(
+                    "⭐ <b>candleLight / Makerbase (gs_usb — Recomendado no Windows):</b> Acesso USB nativo (VID 1D50:606F) "
+                    "via WinUSB/libusb. Informe o índice do adaptador (normalmente <code>0</code>)."
+                )
+                self.lbl_interface_hint.setStyleSheet(style_primary)
+            else:
+                self.lbl_interface_hint.setText(
+                    "⚠️ <b>gs_usb (para Windows):</b> No Linux, prefira <b>socketcan</b>! "
+                    "O kernel Linux já carrega o driver <code>gs_usb</code> como <code>can0</code>. "
+                    "Usar esta opção no Linux pode dar erro de permissão ou derrubar outros programas em <code>can0</code>."
+                )
+                self.lbl_interface_hint.setStyleSheet(style_warn)
             self.btn_detect_ports.setVisible(False)
+            self.btn_detect_can.setVisible(False)
             cur = self.txt_channel.text().strip()
             if not cur.isdigit():
                 self.txt_channel.setText("0")
-            self.txt_channel.setPlaceholderText("ex: 0 (Canal/Índice do dispositivo USB)")
-        else:
-            self.lbl_interface_hint.setVisible(False)
+            self.txt_channel.setPlaceholderText("ex: 0 (Índice do dispositivo USB)")
+        elif iface == "pcan":
+            self.lbl_interface_hint.setText(
+                "💡 <b>PEAK-System (pcan):</b> Exclusivo para adaptadores da marca PEAK (PCAN-USB). "
+                "No Windows exige o driver PCAN instalado; no Linux normalmente já funciona via <b>socketcan</b>."
+            )
+            self.lbl_interface_hint.setStyleSheet(style_info)
             self.btn_detect_ports.setVisible(False)
+            self.btn_detect_can.setVisible(False)
+            self.txt_channel.setPlaceholderText("ex: PCAN_USBBUS1")
+        elif iface == "vector":
+            self.lbl_interface_hint.setText(
+                "💡 <b>Vector (vector):</b> Para interfaces profissionais da Vector (VN1610, VN1630, etc.). "
+                "Requer o Vector XL Driver instalado no sistema."
+            )
+            self.lbl_interface_hint.setStyleSheet(style_info)
+            self.btn_detect_ports.setVisible(False)
+            self.btn_detect_can.setVisible(False)
+            self.txt_channel.setPlaceholderText("ex: 0 (Canal da interface Vector)")
+        elif iface == "ixxat":
+            self.lbl_interface_hint.setText(
+                "💡 <b>HMS / IXXAT (ixxat):</b> Para interfaces industriais IXXAT (USB-to-CAN V2, etc.). "
+                "Requer o driver VCI da IXXAT instalado."
+            )
+            self.lbl_interface_hint.setStyleSheet(style_info)
+            self.btn_detect_ports.setVisible(False)
+            self.btn_detect_can.setVisible(False)
+            self.txt_channel.setPlaceholderText("ex: 0 (Canal IXXAT)")
+        elif iface == "virtual":
+            self.lbl_interface_hint.setText(
+                "💡 <b>Virtual (python-can):</b> Barramento interno em memória para testes de código sem hardware. "
+                "Para simular frames automotivos no CANweaver, prefira mudar o <b>Modo</b> acima para <b>Simulado</b>."
+            )
+            self.lbl_interface_hint.setStyleSheet(style_info)
+            self.btn_detect_ports.setVisible(False)
+            self.btn_detect_can.setVisible(False)
+            self.txt_channel.setPlaceholderText("ex: test_bus")
+        else:
+            self.lbl_interface_hint.setText("")
+            self.btn_detect_ports.setVisible(False)
+            self.btn_detect_can.setVisible(False)
             self.txt_channel.setPlaceholderText("ex: 0, PCAN_USBBUS1")
 
         show_hw_controls = (self.cb_mode.currentIndex() == 0 or (self.cb_mode.currentIndex() == 2 and self.chk_transmit.isChecked()))
+        self.set_row_visible(self.lbl_interface_hint, show_hw_controls and bool(self.lbl_interface_hint.text()))
         self.set_row_visible(self.btn_manage_can, is_socketcan and show_hw_controls)
         self.set_row_visible(self.btn_kill_can, is_socketcan and show_hw_controls)
+        self._update_socketcan_status_banner()
 
     def _open_autodetect(self):
         dlg = BusDiscoveryDialog(
             parent=self,
-            initial_interface=self.cb_interface.currentText(),
+            initial_interface=self._current_interface_key(),
             initial_channel=self.txt_channel.text().strip() or "can0"
         )
         if dlg.exec():
@@ -1159,6 +1423,7 @@ class ConnectionDialog(QDialog):
                 else:
                     self.cb_bitrate.addItem(str(cfg["bitrate"]))
                     self.cb_bitrate.setCurrentText(str(cfg["bitrate"]))
+                self._update_socketcan_status_banner()
 
     def set_row_visible(self, widget, visible):
         if widget is self.txt_channel:
@@ -1177,11 +1442,12 @@ class ConnectionDialog(QDialog):
         is_hw = (index == 0)
         is_sim = (index == 1)
         is_pb = (index == 2)
-        is_sock = (self.cb_interface.currentText() == "socketcan")
+        is_sock = (self._current_interface_key() == "socketcan")
 
         self.set_row_visible(self.cb_interface, is_hw)
         self.set_row_visible(self.chan_widget, is_hw)
         self.set_row_visible(self.lbl_interface_hint, is_hw and bool(self.lbl_interface_hint.text()))
+        self.set_row_visible(self.lbl_can_status, is_hw and is_sock and sys.platform != "win32")
         self.set_row_visible(self.cb_bitrate, is_hw)
         self.set_row_visible(self.btn_autodetect, is_hw)
         self.set_row_visible(self.btn_manage_can, is_hw and is_sock)
@@ -1192,22 +1458,27 @@ class ConnectionDialog(QDialog):
         self.set_row_visible(self.chk_transmit, is_pb)
         if is_pb:
             self.on_transmit_change(self.chk_transmit.checkState().value)
+        elif is_hw:
+            self._update_socketcan_status_banner()
 
     def on_transmit_change(self, state):
         if state == 2 and self.cb_mode.currentIndex() == 2:
-            is_sock = (self.cb_interface.currentText() == "socketcan")
+            is_sock = (self._current_interface_key() == "socketcan")
             self.set_row_visible(self.cb_interface, True)
             self.set_row_visible(self.chan_widget, True)
             self.set_row_visible(self.lbl_interface_hint, bool(self.lbl_interface_hint.text()))
+            self.set_row_visible(self.lbl_can_status, is_sock and sys.platform != "win32")
             self.set_row_visible(self.cb_bitrate, True)
             self.set_row_visible(self.btn_autodetect, True)
             self.set_row_visible(self.btn_manage_can, is_sock)
             self.set_row_visible(self.btn_kill_can, is_sock)
+            self._update_socketcan_status_banner()
         else:
             if self.cb_mode.currentIndex() == 2:
                 self.set_row_visible(self.cb_interface, False)
                 self.set_row_visible(self.chan_widget, False)
                 self.set_row_visible(self.lbl_interface_hint, False)
+                self.set_row_visible(self.lbl_can_status, False)
                 self.set_row_visible(self.cb_bitrate, False)
                 self.set_row_visible(self.btn_autodetect, False)
                 self.set_row_visible(self.btn_manage_can, False)
@@ -1230,7 +1501,7 @@ class ConnectionDialog(QDialog):
         else:
             self.mode = "PLAYBACK"
 
-        self.interface = self.cb_interface.currentText()
+        self.interface = self._current_interface_key()
         self.channel = self.txt_channel.text().strip() or "can0"
         self.bitrate = int(self.cb_bitrate.currentText())
         self.playback_transmit = self.chk_transmit.isChecked()

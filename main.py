@@ -92,7 +92,11 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QIcon, QAction
 
 from src.worker import CANWorker
-from src.dialogs import ConnectionDialog, AboutDialog, BusDiscoveryDialog, SocketCANConfigDialog, bring_up_socketcan, take_down_socketcan
+from src.dialogs import (
+    ConnectionDialog, AboutDialog, BusDiscoveryDialog, SocketCANConfigDialog,
+    bring_up_socketcan, take_down_socketcan,
+    get_can_interface_status, get_available_can_interfaces
+)
 from src.annotations import AnnotationManager
 from src.analysis_tab import AnalysisTab
 from src.transmit_tab import TransmitTab
@@ -947,7 +951,140 @@ class MainWindow(QMainWindow):
         else:
             self.statusBar().showMessage(f"{removed} ID(s) inativo(s) removido(s) da tabela.", 4000)
 
+    def _maybe_redirect_linux_gs_usb(self, config: dict) -> bool:
+        """
+        No Linux, alerta caso o usuário selecione 'gs_usb' (pyusb) em vez de 'socketcan'.
+        Permite redirecionar automaticamente para socketcan (can0) sem derrubar nada,
+        continuar com gs_usb, ou cancelar. Retorna False se o usuário cancelar.
+        """
+        if sys.platform == "win32" or config.get("interface") != "gs_usb":
+            return True
+
+        detected = get_available_can_interfaces()
+        target_can = detected[0] if detected else "can0"
+        target_br = config.get("bitrate", 500000)
+        for iface_name in detected:
+            st = get_can_interface_status(iface_name)
+            if st.get("state") == "UP":
+                target_can = iface_name
+                if st.get("bitrate"):
+                    target_br = st["bitrate"]
+                break
+
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("gs_usb no Linux — Recomendado usar SocketCAN")
+        box.setText(
+            "No Linux, o driver <b>gs_usb</b> do kernel já gerencia adaptadores candleLight/CANable "
+            f"automaticamente pela interface <b>socketcan ({target_can})</b>.\n\n"
+            "Tentar usar <b>gs_usb</b> diretamente no Linux costuma dar erro de permissão ou "
+            "derrubar outros programas que estejam usando a interface CAN.\n\n"
+            "Como deseja prosseguir?"
+        )
+        btn_use_sock = box.addButton(f"Usar socketcan ({target_can}) [Recomendado]", QMessageBox.ButtonRole.AcceptRole)
+        btn_force_gs = box.addButton("Continuar com gs_usb", QMessageBox.ButtonRole.DestructiveRole)
+        btn_cancel = box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(btn_use_sock)
+        box.exec()
+
+        clicked = box.clickedButton()
+        if clicked == btn_cancel:
+            return False
+        if clicked == btn_use_sock:
+            config["interface"] = "socketcan"
+            config["channel"] = target_can
+            config["bitrate"] = target_br
+        return True
+
+    def _prepare_socketcan_interface(self, channel: str, requested_bitrate: int) -> tuple[bool, int]:
+        """
+        Verifica se a interface SocketCAN já está UP antes de tentar subir/derrubar.
+        - Se já estiver UP no mesmo bitrate (ou vcan): conecta direto sem derrubar nada.
+        - Se já estiver UP em outro bitrate: pergunta ao usuário se quer manter ou reiniciar.
+        - Se estiver DOWN: sobe com bring_up_socketcan() e trata eventual erro.
+        Retorna (pode_continuar: bool, bitrate_efetivo: int).
+        """
+        if sys.platform == "win32":
+            return True, requested_bitrate
+
+        ch = (channel or "can0").strip() or "can0"
+        status = get_can_interface_status(ch)
+        state = status.get("state", "UNKNOWN")
+        active_br = status.get("bitrate")
+
+        if state == "UP":
+            if active_br is None or active_br == requested_bitrate:
+                self.statusBar().showMessage(
+                    f"Conectando diretamente na interface '{ch}' já ativa ({active_br or requested_bitrate} bps).",
+                    4000
+                )
+                return True, (active_br or requested_bitrate)
+
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setWindowTitle("Interface CAN já está ativa")
+            box.setText(
+                f"A interface <b>{ch}</b> já está ativa em <b>{active_br} bps</b> "
+                "(pode estar em uso por outros programas).\n\n"
+                f"Você selecionou <b>{requested_bitrate} bps</b>. O que deseja fazer?"
+            )
+            btn_keep = box.addButton(f"Conectar sem derrubar ({active_br} bps)", QMessageBox.ButtonRole.AcceptRole)
+            btn_restart = box.addButton(f"Derrubar e reiniciar ({requested_bitrate} bps)", QMessageBox.ButtonRole.DestructiveRole)
+            btn_cancel = box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(btn_keep)
+            box.exec()
+
+            clicked = box.clickedButton()
+            if clicked == btn_cancel:
+                return False, requested_bitrate
+            if clicked == btn_keep:
+                return True, active_br
+
+            ok, msg = bring_up_socketcan(ch, requested_bitrate, listen_only=False, restart_ms=0)
+            if not ok:
+                QMessageBox.critical(
+                    self, "Erro ao Reiniciar Interface CAN",
+                    f"{msg}\n\nVerifique se o dispositivo está conectado ou tente configurar manualmente."
+                )
+                return False, requested_bitrate
+            return True, requested_bitrate
+
+        # Interface está DOWN ou desconhecida: tenta subir agora
+        ok, msg = bring_up_socketcan(ch, requested_bitrate, listen_only=False, restart_ms=0)
+        if not ok:
+            QMessageBox.critical(
+                self, "Erro ao Iniciar Interface CAN",
+                f"{msg}\n\n"
+                "Verifique se o adaptador USB CAN está conectado e se a interface existe (ex: can0)."
+            )
+            return False, requested_bitrate
+        return True, requested_bitrate
+
     def _start_worker(self, config: dict):
+        config = dict(config)
+        needs_hw = (
+            config["mode"] == "HARDWARE"
+            or (config["mode"] == "PLAYBACK" and config.get("playback_transmit", False))
+        )
+
+        # Validações e preparação de SocketCAN ANTES de encerrar uma conexão existente
+        if needs_hw:
+            if not self._maybe_redirect_linux_gs_usb(config):
+                return
+
+            if config.get("interface") == "socketcan":
+                ok_sock, effective_br = self._prepare_socketcan_interface(
+                    config.get("channel", "can0"),
+                    config.get("bitrate", 500000)
+                )
+                if not ok_sock:
+                    if config["mode"] == "HARDWARE":
+                        return
+                    # Em Playback com Tx: avisa e segue apenas em visualização
+                    config["playback_transmit"] = False
+                else:
+                    config["bitrate"] = effective_br
+
         if self.can_thread and self.can_thread.isRunning():
             self.can_thread.stop()
             self.can_thread.wait(500)
@@ -958,9 +1095,7 @@ class MainWindow(QMainWindow):
         self.can_thread.mode = config["mode"]
 
         if config["mode"] == "HARDWARE":
-            if config.get("interface") == "socketcan":
-                bring_up_socketcan(config.get("channel", "can0"), config.get("bitrate", 500000), listen_only=False)
-            elif config.get("interface") == "gs_usb":
+            if config.get("interface") == "gs_usb":
                 missing_pkgs = []
                 try:
                     import gs_usb
@@ -1040,9 +1175,9 @@ class MainWindow(QMainWindow):
                     else:
                         msg = (
                             f"Não foi possível conectar ao hardware candleLight (gs_usb):\n{e}\n\n"
-                            "💡 Dicas para o Windows:\n"
-                            "1. Certifique-se de que o dispositivo possui driver WinUSB ativo (VID 1D50 / PID 606F).\n"
-                            "2. Se outra aplicação estiver usando o dispositivo, feche-a antes de conectar."
+                            "💡 Dicas:\n"
+                            "1. No Linux, use a interface 'socketcan' (ex: can0) — não use 'gs_usb'.\n"
+                            "2. No Windows, certifique-se de que o driver WinUSB está ativo (VID 1D50 / PID 606F) e feche outros apps."
                         )
                 else:
                     msg = f"Não foi possível conectar ao hardware:\n{e}"
@@ -1064,9 +1199,7 @@ class MainWindow(QMainWindow):
             self.can_thread.playback_byte_format_config = config.get("playback_byte_format", "AUTO")
 
             if self.can_thread.playback_transmit:
-                if config.get("interface") == "socketcan":
-                    bring_up_socketcan(config.get("channel", "can0"), config.get("bitrate", 500000), listen_only=False)
-                elif config.get("interface") == "gs_usb":
+                if config.get("interface") == "gs_usb":
                     missing_pkgs = []
                     try:
                         import gs_usb
