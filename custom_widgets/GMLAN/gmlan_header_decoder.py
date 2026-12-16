@@ -109,6 +109,15 @@ class GMLANHeaderDecoderWidget(CustomWidgetBase):
         self.chk_sim.toggled.connect(self._toggle_sim)
         hdr.addWidget(self.chk_sim)
 
+        self.btn_pause = QPushButton("⏸ Pausar", self)
+        self.btn_pause.setCheckable(True)
+        self.btn_pause.setStyleSheet(
+            "QPushButton { background-color: #27272a; color: #e4e4e7; padding: 3px 10px; border-radius: 4px; font-size: 11px; }"
+            "QPushButton:checked { background-color: #d97706; color: white; font-weight: bold; }"
+        )
+        self.btn_pause.toggled.connect(lambda c: self.btn_pause.setText("▶ Retomar" if c else "⏸ Pausar"))
+        hdr.addWidget(self.btn_pause)
+
         btn_clear = QPushButton("Limpar", self)
         btn_clear.setStyleSheet("background-color: #27272a; color: #e4e4e7; padding: 3px 10px; border-radius: 4px; font-size: 11px;")
         btn_clear.clicked.connect(self._clear_all)
@@ -300,6 +309,8 @@ class GMLANHeaderDecoderWidget(CustomWidgetBase):
             self.txt_inspect_id.setText(item.text().replace("0x", ""))
 
     def on_can_frame(self, can_id: int, freq: float, payload: list[int]):
+        if getattr(self, "btn_pause", None) and self.btn_pause.isChecked():
+            return
         now = time.time()
         is_ext = core.is_gmlan_29bit(can_id)
 
@@ -457,9 +468,9 @@ class GMLANHeaderDecoderWidget(CustomWidgetBase):
 
         # Frames 11-bit HS-CAN Global A
         self.on_can_frame(0x0C9, 50.0, [0x80, (rpm_raw >> 8) & 0xFF, rpm_raw & 0xFF, 0x00, int(rpm / 60) & 0xFF, 0x00, 0x00, 0x00])
-        self.on_can_frame(0x3E9, 25.0, [(spd_raw >> 8) & 0xFF, spd_raw & 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
+        self.on_can_frame(0x3E9, 25.0, [(spd_raw >> 8) & 0x7F, spd_raw & 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
         self.on_can_frame(0x1E5, 50.0, [0x00, (angle_raw >> 8) & 0xFF, angle_raw & 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00])
-        self.on_can_frame(0x1F5, 20.0, [0x03, 0x00, 0x00, 0x00])  # Gear D
+        self.on_can_frame(0x1F1, 10.0, [0x02, 0x00, 0x00, 0x00])  # Ignição RUN HS-CAN
         self.on_can_frame(0x4C1, 2.0, [0x00, 0x00, 90 + 40, 32 + 40, 26 + 40, 0x00, 0x00, 0x00])
 
     def get_custom_config(self) -> dict:

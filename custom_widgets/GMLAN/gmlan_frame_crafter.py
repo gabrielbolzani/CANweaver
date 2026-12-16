@@ -35,15 +35,18 @@ core = _load_gmlan_core()
 
 
 PRESETS = [
-    ("⚡ VNMF Wake-Up / Rede Ativa (BCM)", 4, 0x310, 0x40, "01 40 00 00 00 00 00 00"),
-    ("🔑 Ignição RUN (BCM 0x121)",         4, 0x121, 0x40, "02 00 00 00"),
-    ("🔑 Ignição ACC (BCM 0x121)",         4, 0x121, 0x40, "01 00 00 00"),
-    ("🚪 Porta Motorista Aberta (0x124)",  4, 0x124, 0x40, "01 00 00 00"),
-    ("🔒 Trancar Todas Portas (0x124)",    4, 0x124, 0x40, "00 01 00 00"),
-    ("💡 Pisca-Alerta + Farol Alto",       4, 0x10A, 0x40, "04 06 00 00"),
-    ("🎮 Volante SWC: VOL + (IPC)",        4, 0x068, 0x60, "01 00"),
-    ("🔔 Tocar Chime Sonoro (IPC)",        4, 0x200, 0x60, "80 3C 02 00 00"),
-    ("❄️ HVAC: 21.0°C Fan 4 A/C ON",       4, 0x18B, 0x58, "04 2A 01 00"),
+    ("⚡ VNMF Wake-Up / Rede Ativa (BCM)",       4, 0x310, 0x40, "01 40 00 00 00 00 00 00"),
+    ("🔑 Ignição RUN (BCM 0x121)",               4, 0x121, 0x40, "02 00 00 00"),
+    ("🔑 Ignição ACC (BCM 0x121)",               4, 0x121, 0x40, "01 00 00 00"),
+    ("🚪 Porta Motorista (Global A LS 0x300)",   4, 0x300, 0x40, "01 00 00 00"),
+    ("🚪 Porta Motorista (Combinado 0x124)",     4, 0x124, 0x40, "01 00 00 00"),
+    ("🔒 Trancar Todas Portas (0x124)",          4, 0x124, 0x40, "00 01 00 00"),
+    ("💡 Seta Esquerda (Global A LS 0x100)",     4, 0x100, 0x40, "80 00 00 00"),
+    ("💡 Pisca-Alerta + Farol Alto (0x10A)",     4, 0x10A, 0x40, "04 06 00 00"),
+    ("🎮 Volante SWC: VOL + (IPC)",              4, 0x068, 0x60, "01 00"),
+    ("🔔 Chime Sonoro (Global A LS 0x208)",      4, 0x208, 0x40, "80 3C 02 00 00"),
+    ("🔔 Chime Sonoro (IPC 0x200)",              4, 0x200, 0x60, "80 3C 02 00 00"),
+    ("❄️ HVAC: 21.0°C Fan 4 A/C ON",             4, 0x18B, 0x58, "04 2A 01 00"),
 ]
 
 
