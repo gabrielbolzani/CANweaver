@@ -27,7 +27,6 @@ from src.custom_widget_api import (
     list_available_custom_widgets,
     list_available_custom_widgets_grouped,
     get_custom_widgets_directory,
-    get_lume_widgets_directory,
     add_custom_widget_directory,
     remove_custom_widget_directory,
     resolve_custom_widget_path,
@@ -2917,17 +2916,16 @@ class WidgetsTab(QWidget):
                 act.setEnabled(False)
                 menu_python.addAction(act)
 
-        # 2. Submenus para cada pasta / subseção adicional (Lume Widgets, subpastas e pastas vinculadas)
+        # 2. Submenus para cada pasta / subseção adicional (subpastas e pastas vinculadas)
         for sec_id, sec_data in grouped_sections.items():
             if sec_id == "custom_widgets":
                 continue
             sec_name = sec_data["name"]
             sec_path = sec_data["path"]
-            is_lume = sec_data.get("is_lume", False)
             is_user = sec_data.get("is_user", False)
             widgets = sec_data.get("widgets", [])
 
-            submenu_label = f"📁 {sec_name} (Privado)" if is_lume else f"📁 {sec_name}"
+            submenu_label = f"📁 {sec_name}"
             sub_menu = menu_python.addMenu(submenu_label)
             sub_menu.setStyleSheet(
                 "QMenu { background-color: #202024; color: white; border: 1px solid #323238; }"
@@ -2974,12 +2972,6 @@ class WidgetsTab(QWidget):
         action_open_folder = QAction("📁 Abrir Pasta 'custom_widgets'...", self)
         action_open_folder.triggered.connect(self._open_custom_widgets_folder)
         menu_python.addAction(action_open_folder)
-
-        lume_folder = get_lume_widgets_directory()
-        if os.path.exists(lume_folder):
-            action_open_lume = QAction("📁 Abrir Pasta 'lume_widgets' (Privada)...", self)
-            action_open_lume.triggered.connect(lambda: open_path_in_system(lume_folder))
-            menu_python.addAction(action_open_lume)
         
         menu.addAction(action_label)
         menu.addAction(action_ind)

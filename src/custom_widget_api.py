@@ -140,18 +140,6 @@ def get_custom_widgets_directory() -> str:
     return custom_dir
 
 
-def get_lume_widgets_directory() -> str:
-    """Retorna o caminho da pasta lume_widgets na raiz do projeto (privada / no .gitignore)."""
-    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    lume_dir = os.path.join(root_dir, "lume_widgets")
-    if not os.path.exists(lume_dir):
-        try:
-            os.makedirs(lume_dir, exist_ok=True)
-        except Exception:
-            pass
-    return lume_dir
-
-
 def get_user_custom_widget_directories() -> list[str]:
     """Retorna a lista de pastas de widgets registradas pelo usuário em ~/.canweaver/custom_widget_folders.json."""
     if not os.path.isfile(USER_WIDGET_DIRS_FILE):
@@ -222,7 +210,6 @@ def resolve_custom_widget_path(file_path: str) -> str:
     base_name = os.path.basename(norm)
     dirs_to_check = [
         get_custom_widgets_directory(),
-        get_lume_widgets_directory(),
     ] + get_user_custom_widget_directories()
 
     for d in dirs_to_check:
@@ -398,7 +385,6 @@ def list_available_custom_widgets_grouped() -> dict[str, dict]:
     Varre os diretórios registrados de widgets customizados e retorna um dicionário organizado em seções:
     - "custom_widgets": pasta padrão custom_widgets/ na raiz
     - Subpastas em custom_widgets/ (ex: custom_widgets/sensores/)
-    - "lume_widgets": pasta privada lume_widgets/ (no .gitignore)
     - Pastas personalizadas adicionadas pelo usuário
 
     Retorna:
@@ -406,7 +392,6 @@ def list_available_custom_widgets_grouped() -> dict[str, dict]:
             "name": str,            # Nome legível da seção
             "path": str,            # Caminho absoluto da pasta
             "is_root": bool,        # True se for a pasta custom_widgets/ raiz
-            "is_lume": bool,        # True se for a pasta lume_widgets/
             "is_user": bool,        # True se for pasta externa carregada pelo usuário
             "widgets": list[dict]   # Lista de widgets encontrados
         }]
@@ -419,7 +404,6 @@ def list_available_custom_widgets_grouped() -> dict[str, dict]:
         "name": "Padrão",
         "path": root_custom,
         "is_root": True,
-        "is_lume": False,
         "is_user": False,
         "widgets": _scan_directory_widgets(root_custom, "Padrão")
     }
@@ -436,37 +420,22 @@ def list_available_custom_widgets_grouped() -> dict[str, dict]:
                             "name": item,
                             "path": sub_path,
                             "is_root": False,
-                            "is_lume": False,
                             "is_user": False,
                             "widgets": w_list
                         }
         except Exception:
             pass
 
-    # 3. Pasta lume_widgets/ (privada / local no .gitignore)
-    lume_dir = get_lume_widgets_directory()
-    if os.path.isdir(lume_dir):
-        lume_widgets = _scan_directory_widgets(lume_dir, "Lume Widgets")
-        sections["lume_widgets"] = {
-            "name": "Lume Widgets",
-            "path": lume_dir,
-            "is_root": False,
-            "is_lume": True,
-            "is_user": False,
-            "widgets": lume_widgets
-        }
-
-    # 4. Pastas personalizadas vinculadas pelo usuário
+    # 3. Pastas personalizadas vinculadas pelo usuário
     user_dirs = get_user_custom_widget_directories()
     for udir in user_dirs:
-        if os.path.isdir(udir) and udir != root_custom and udir != lume_dir:
+        if os.path.isdir(udir) and udir != root_custom:
             bname = os.path.basename(udir)
             sec_id = f"user_{udir}"
             sections[sec_id] = {
                 "name": bname,
                 "path": udir,
                 "is_root": False,
-                "is_lume": False,
                 "is_user": True,
                 "widgets": _scan_directory_widgets(udir, bname)
             }
