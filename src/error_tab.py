@@ -21,6 +21,8 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QColor
 
+from src.theme import theme_manager, get_error_row_color
+
 # Máximo de linhas mantidas na tabela para não crescer infinitamente
 MAX_ROWS = 500
 
@@ -46,6 +48,8 @@ class ErrorTab(QWidget):
         super().__init__(parent)
         self._error_count = 0
         self._build_ui()
+        theme_manager.theme_changed.connect(self._apply_theme)
+        self._apply_theme(theme_manager.current_theme)
 
     # ------------------------------------------------------------------
     # Construção da UI
@@ -58,35 +62,25 @@ class ErrorTab(QWidget):
         # ── Cabeçalho ────────────────────────────────────────────────
         header_layout = QHBoxLayout()
 
-        lbl_title = QLabel("Error Frames CAN")
-        lbl_title.setStyleSheet(
-            "color: #f59e0b; font-weight: bold; font-size: 15px;"
-        )
+        self.lbl_title = QLabel("Error Frames CAN")
 
-        lbl_info = QLabel(
+        self.lbl_info = QLabel(
             "Error frames são gerados pelo SocketCAN quando há falhas físicas no barramento "
             "(desconexão, Bus-Off, ausência de ACK etc.). Eles não são frames CAN reais dos nós."
         )
-        lbl_info.setStyleSheet("color: #a1a1aa; font-size: 11px;")
-        lbl_info.setWordWrap(True)
+        self.lbl_info.setWordWrap(True)
 
-        header_layout.addWidget(lbl_title)
+        header_layout.addWidget(self.lbl_title)
         layout.addLayout(header_layout)
-        layout.addWidget(lbl_info)
+        layout.addWidget(self.lbl_info)
 
         # ── Barra de controle ─────────────────────────────────────────
         bar_layout = QHBoxLayout()
 
         self.lbl_count = QLabel("Total de erros: 0")
-        self.lbl_count.setStyleSheet("color: #e83f5b; font-weight: bold; font-size: 12px;")
 
         self.btn_clear = QPushButton("Limpar")
         self.btn_clear.setToolTip("Remove todos os erros da tabela e zera o contador")
-        self.btn_clear.setStyleSheet(
-            "QPushButton { background-color: #3f3f46; color: white; padding: 5px 14px;"
-            " border-radius: 4px; font-size: 12px; }"
-            "QPushButton:hover { background-color: #52525b; }"
-        )
         self.btn_clear.clicked.connect(self.clear_errors)
 
         bar_layout.addWidget(self.lbl_count)
@@ -110,12 +104,33 @@ class ErrorTab(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
-        self.table.setStyleSheet(
-            "QTableWidget { gridline-color: #27272a; }"
-            "QTableWidget::item { padding: 4px 8px; }"
-        )
 
         layout.addWidget(self.table, 1)
+
+    def _apply_theme(self, mode: str):
+        t = theme_manager.tokens
+        self.lbl_title.setStyleSheet(f"color: {t['warning']}; font-weight: bold; font-size: 15px;")
+        self.lbl_info.setStyleSheet(f"color: {t['text_secondary']}; font-size: 11px;")
+        self.lbl_count.setStyleSheet(f"color: {t['danger']}; font-weight: bold; font-size: 12px;")
+        self.btn_clear.setStyleSheet(
+            f"QPushButton {{ background-color: {t['bg_subtle']}; color: {t['text_primary']}; "
+            f"border: 1px solid {t['border_strong']}; padding: 5px 14px; border-radius: 4px; font-size: 12px; }}"
+            f"QPushButton:hover {{ background-color: {t['bg_subtle_hover']}; color: {t['text_strong']}; }}"
+        )
+        self.table.setStyleSheet(
+            f"QTableWidget {{ gridline-color: {t['border']}; }}"
+            f"QTableWidget::item {{ padding: 4px 8px; }}"
+        )
+        fg_color = QColor(t["error_row_text"])
+        for row in range(self.table.rowCount()):
+            type_item = self.table.item(row, 2)
+            err_type = type_item.text() if type_item else ""
+            row_bg = get_error_row_color(err_type, mode)
+            for col in range(self.table.columnCount()):
+                item = self.table.item(row, col)
+                if item:
+                    item.setBackground(row_bg)
+                    item.setForeground(fg_color)
 
     # ------------------------------------------------------------------
     # Slot público
@@ -135,13 +150,14 @@ class ErrorTab(QWidget):
 
         ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
         id_hex = f"{can_id:03X}"
-        color = _ERROR_COLORS.get(error_type, _DEFAULT_ERROR_COLOR)
+        color = get_error_row_color(error_type)
+        fg_color = QColor(theme_manager.color("error_row_text"))
 
         values = [ts, id_hex, error_type, description]
         for col, text in enumerate(values):
             item = QTableWidgetItem(text)
             item.setBackground(color)
-            item.setForeground(QColor("#f4f4f5"))
+            item.setForeground(fg_color)
             if col == 2:
                 item.setFont(item.font())
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter)

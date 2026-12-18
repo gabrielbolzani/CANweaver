@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QFont, QColor, QKeySequence, QAction, QShortcut
 
 from src.annotations import AnnotationManager
+from src.theme import theme_manager
 
 
 class MarkdownEditor(QPlainTextEdit):
@@ -37,20 +38,24 @@ class MarkdownEditor(QPlainTextEdit):
         font.setStyleHint(QFont.StyleHint.Monospace)
         self.setFont(font)
         self.setTabStopDistance(self.fontMetrics().horizontalAdvance(' ') * 4)
-        self.setStyleSheet("""
-            QPlainTextEdit {
-                background-color: #16161a;
-                color: #e4e4e7;
-                border: 1px solid #27272a;
+        self.apply_theme()
+
+    def apply_theme(self):
+        t = theme_manager.tokens
+        self.setStyleSheet(f"""
+            QPlainTextEdit {{
+                background-color: {t['bg_input']};
+                color: {t['text_primary']};
+                border: 1px solid {t['border']};
                 border-radius: 6px;
                 padding: 10px;
                 font-family: 'Consolas', 'Courier New', monospace;
                 font-size: 13px;
                 line-height: 1.5;
-            }
-            QPlainTextEdit:focus {
-                border: 1px solid #3b82f6;
-            }
+            }}
+            QPlainTextEdit:focus {{
+                border: 1px solid {t['accent']};
+            }}
         """)
 
     def keyPressEvent(self, event):
@@ -85,6 +90,8 @@ class DocsTab(QWidget):
         self._preview_timer.timeout.connect(self._update_preview)
 
         self._build_ui()
+        theme_manager.theme_changed.connect(self._apply_theme)
+        self._apply_theme(theme_manager.current_theme)
         self.refresh_files()
 
         # Seleciona o CANweaver_Projeto.md por padrão se existir
@@ -97,15 +104,6 @@ class DocsTab(QWidget):
 
         # Divisor principal: Painel Esquerdo (Lista de arquivos) | Painel Direito (Editor / Preview)
         self.main_splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        self.main_splitter.setStyleSheet("""
-            QSplitter::handle {
-                background-color: #27272a;
-                width: 4px;
-            }
-            QSplitter::handle:hover {
-                background-color: #3b82f6;
-            }
-        """)
 
         # ==============================================================
         # 1. Painel Esquerdo (Sidebar de Documentos)
@@ -123,9 +121,8 @@ class DocsTab(QWidget):
         sidebar_hdr_layout.setContentsMargins(4, 2, 4, 2)
         sidebar_hdr_layout.setSpacing(6)
 
-        lbl_sidebar_title = QLabel("<b>Documentos (.md)</b>")
-        lbl_sidebar_title.setStyleSheet("color: #93c5fd; font-size: 13px; font-weight: bold;")
-        sidebar_hdr_layout.addWidget(lbl_sidebar_title)
+        self.lbl_sidebar_title = QLabel("<b>Documentos (.md)</b>")
+        sidebar_hdr_layout.addWidget(self.lbl_sidebar_title)
         sidebar_hdr_layout.addStretch()
 
         sidebar_layout.addWidget(sidebar_hdr)
@@ -144,18 +141,10 @@ class DocsTab(QWidget):
 
         self.btn_open_ext = QPushButton("Abrir...")
         self.btn_open_ext.setToolTip("Abrir arquivo Markdown de qualquer pasta")
-        self.btn_open_ext.setStyleSheet(
-            "QPushButton { background-color: #27272a; color: #e4e4e7; border: 1px solid #3f3f46; border-radius: 4px; padding: 6px 10px; font-size: 11px; font-weight: 500; }"
-            "QPushButton:hover { background-color: #3f3f46; color: white; }"
-        )
         self.btn_open_ext.clicked.connect(self._prompt_open_external)
 
         self.btn_refresh = QPushButton("Atualizar")
         self.btn_refresh.setToolTip("Recarregar lista de arquivos Markdown da pasta")
-        self.btn_refresh.setStyleSheet(
-            "QPushButton { background-color: #202024; color: #a1a1aa; border: 1px solid #323238; border-radius: 4px; padding: 6px 10px; font-size: 11px; font-weight: 500; }"
-            "QPushButton:hover { background-color: #2e3035; color: white; }"
-        )
         self.btn_refresh.clicked.connect(self.refresh_files)
 
         btn_bar.addWidget(self.btn_new)
@@ -165,30 +154,6 @@ class DocsTab(QWidget):
 
         # Lista de Documentos
         self.file_list = QListWidget()
-        self.file_list.setStyleSheet("""
-            QListWidget {
-                background-color: #18181b;
-                border: 1px solid #27272a;
-                border-radius: 6px;
-                padding: 4px;
-                color: #d4d4d8;
-                font-size: 12px;
-            }
-            QListWidget::item {
-                padding: 8px 10px;
-                border-radius: 4px;
-                margin-bottom: 2px;
-            }
-            QListWidget::item:hover {
-                background-color: #27272a;
-                color: #ffffff;
-            }
-            QListWidget::item:selected {
-                background-color: #1e3a8a;
-                color: #ffffff;
-                font-weight: bold;
-            }
-        """)
         self.file_list.itemClicked.connect(self._on_file_item_clicked)
         self.file_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.file_list.customContextMenuRequested.connect(self._show_context_menu)
@@ -205,20 +170,18 @@ class DocsTab(QWidget):
         content_layout.setSpacing(6)
 
         # Barra superior do documento aberto
-        doc_header = QWidget()
-        doc_header.setStyleSheet("background-color: #18181b; border: 1px solid #27272a; border-radius: 6px; padding: 4px;")
-        doc_header_layout = QHBoxLayout(doc_header)
+        self.doc_header = QWidget()
+        self.doc_header.setObjectName("DocsHeader")
+        doc_header_layout = QHBoxLayout(self.doc_header)
         doc_header_layout.setContentsMargins(8, 4, 8, 4)
         doc_header_layout.setSpacing(10)
 
         # Nome do documento ativo
         self.lbl_active_doc_title = QLabel("Nenhum documento selecionado")
-        self.lbl_active_doc_title.setStyleSheet("color: #ffffff; font-size: 13px; font-weight: bold;")
         doc_header_layout.addWidget(self.lbl_active_doc_title)
 
         # Indicador de alteração não salva
         self.lbl_modified_tag = QLabel("● Não salvo")
-        self.lbl_modified_tag.setStyleSheet("color: #f59e0b; font-size: 11px; font-weight: bold;")
         self.lbl_modified_tag.hide()
         doc_header_layout.addWidget(self.lbl_modified_tag)
 
@@ -231,19 +194,16 @@ class DocsTab(QWidget):
         self.btn_mode_preview = QPushButton("👁 Visualizar")
         self.btn_mode_preview.setCheckable(True)
         self.btn_mode_preview.setChecked(True)
-        self.btn_mode_preview.setStyleSheet(self._mode_button_style())
         self.mode_group.addButton(self.btn_mode_preview)
         doc_header_layout.addWidget(self.btn_mode_preview)
 
         self.btn_mode_edit = QPushButton("✏️ Editar")
         self.btn_mode_edit.setCheckable(True)
-        self.btn_mode_edit.setStyleSheet(self._mode_button_style())
         self.mode_group.addButton(self.btn_mode_edit)
         doc_header_layout.addWidget(self.btn_mode_edit)
 
         self.btn_mode_split = QPushButton("◫ Lado a Lado")
         self.btn_mode_split.setCheckable(True)
-        self.btn_mode_split.setStyleSheet(self._mode_button_style())
         self.mode_group.addButton(self.btn_mode_split)
         doc_header_layout.addWidget(self.btn_mode_split)
 
@@ -252,45 +212,26 @@ class DocsTab(QWidget):
         self.btn_mode_split.clicked.connect(lambda: self._set_display_mode("split"))
 
         # Separador vertical
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.VLine)
-        sep.setStyleSheet("color: #3f3f46;")
-        doc_header_layout.addWidget(sep)
+        self.sep_header = QFrame()
+        self.sep_header.setFrameShape(QFrame.Shape.VLine)
+        doc_header_layout.addWidget(self.sep_header)
 
         # Botão Recarregar
         self.btn_reload = QPushButton("Descartar / Recarregar")
         self.btn_reload.setToolTip("Descarta alterações não salvas e recarrega do arquivo em disco")
-        self.btn_reload.setStyleSheet(
-            "QPushButton { background-color: #27272a; color: #a1a1aa; border: 1px solid #3f3f46; border-radius: 4px; padding: 4px 10px; font-size: 11px; font-weight: 500; }"
-            "QPushButton:hover { background-color: #3f3f46; color: white; }"
-        )
         self.btn_reload.clicked.connect(self._reload_current_file)
         doc_header_layout.addWidget(self.btn_reload)
 
         # Botão Salvar
         self.btn_save = QPushButton("💾 Salvar (Ctrl+S)")
         self.btn_save.setToolTip("Salva as alterações no arquivo atual (Ctrl+S)")
-        self.btn_save.setStyleSheet(
-            "QPushButton { background-color: #10b981; color: white; border: none; border-radius: 4px; padding: 4px 14px; font-size: 11px; font-weight: bold; }"
-            "QPushButton:hover { background-color: #059669; }"
-            "QPushButton:disabled { background-color: #27272a; color: #71717a; }"
-        )
         self.btn_save.clicked.connect(self.save_current_file)
         doc_header_layout.addWidget(self.btn_save)
 
-        content_layout.addWidget(doc_header)
+        content_layout.addWidget(self.doc_header)
 
         # Área de Visualização / Edição (Splitter interno)
         self.editor_splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        self.editor_splitter.setStyleSheet("""
-            QSplitter::handle {
-                background-color: #27272a;
-                width: 3px;
-            }
-            QSplitter::handle:hover {
-                background-color: #3b82f6;
-            }
-        """)
 
         # Componente 1: Editor de Texto Puro (Markdown)
         self.editor = MarkdownEditor()
@@ -319,136 +260,203 @@ class DocsTab(QWidget):
         self._set_display_mode("preview")
 
     def _mode_button_style(self) -> str:
-        return """
-            QPushButton {
-                background-color: #202024;
-                color: #a1a1aa;
-                border: 1px solid #323238;
+        t = theme_manager.tokens
+        return f"""
+            QPushButton {{
+                background-color: {t['bg_elevated']};
+                color: {t['text_secondary']};
+                border: 1px solid {t['border_subtle']};
                 border-radius: 4px;
                 padding: 4px 10px;
                 font-size: 11px;
                 font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #2e3035;
+            }}
+            QPushButton:hover {{
+                background-color: {t['bg_btn_neutral_hover']};
+                color: {t['text_strong']};
+            }}
+            QPushButton:checked {{
+                background-color: {t['accent_text']};
                 color: #ffffff;
-            }
-            QPushButton:checked {
-                background-color: #0284c7;
-                color: #ffffff;
-                border-color: #0284c7;
-            }
+                border-color: {t['accent_text']};
+            }}
         """
+
+    def _apply_theme(self, mode: str):
+        t = theme_manager.tokens
+        self.lbl_sidebar_title.setStyleSheet(f"color: {t['accent_soft']}; font-size: 13px; font-weight: bold;")
+        self.btn_open_ext.setStyleSheet(
+            f"QPushButton {{ background-color: {t['bg_subtle']}; color: {t['text_primary']}; border: 1px solid {t['border_strong']}; border-radius: 4px; padding: 6px 10px; font-size: 11px; font-weight: 500; }}"
+            f"QPushButton:hover {{ background-color: {t['bg_subtle_hover']}; color: {t['text_strong']}; }}"
+        )
+        self.btn_refresh.setStyleSheet(
+            f"QPushButton {{ background-color: {t['bg_elevated']}; color: {t['text_secondary']}; border: 1px solid {t['border_subtle']}; border-radius: 4px; padding: 6px 10px; font-size: 11px; font-weight: 500; }}"
+            f"QPushButton:hover {{ background-color: {t['bg_btn_neutral_hover']}; color: {t['text_strong']}; }}"
+        )
+        self.file_list.setStyleSheet(f"""
+            QListWidget {{
+                background-color: {t['bg_surface']};
+                border: 1px solid {t['border']};
+                border-radius: 6px;
+                padding: 4px;
+                color: {t['text_primary']};
+                font-size: 12px;
+            }}
+            QListWidget::item {{
+                padding: 8px 10px;
+                border-radius: 4px;
+                margin-bottom: 2px;
+            }}
+            QListWidget::item:hover {{
+                background-color: {t['bg_hover']};
+                color: {t['text_strong']};
+            }}
+            QListWidget::item:selected {{
+                background-color: {t['accent']};
+                color: #ffffff;
+                font-weight: bold;
+            }}
+        """)
+        self.doc_header.setStyleSheet(
+            f"QWidget#DocsHeader {{ background-color: {t['bg_panel']}; border: 1px solid {t['border']}; border-radius: 6px; padding: 4px; }}"
+        )
+        self.lbl_active_doc_title.setStyleSheet(f"color: {t['text_strong']}; font-size: 13px; font-weight: bold; border: none;")
+        self.lbl_modified_tag.setStyleSheet(f"color: {t['warning']}; font-size: 11px; font-weight: bold; border: none;")
+        mode_qss = self._mode_button_style()
+        self.btn_mode_preview.setStyleSheet(mode_qss)
+        self.btn_mode_edit.setStyleSheet(mode_qss)
+        self.btn_mode_split.setStyleSheet(mode_qss)
+        self.sep_header.setStyleSheet(f"color: {t['border_strong']};")
+        self.btn_reload.setStyleSheet(
+            f"QPushButton {{ background-color: {t['bg_subtle']}; color: {t['text_secondary']}; border: 1px solid {t['border_strong']}; border-radius: 4px; padding: 4px 10px; font-size: 11px; font-weight: 500; }}"
+            f"QPushButton:hover {{ background-color: {t['bg_subtle_hover']}; color: {t['text_strong']}; }}"
+        )
+        self.btn_save.setStyleSheet(
+            f"QPushButton {{ background-color: {t['success']}; color: white; border: none; border-radius: 4px; padding: 4px 14px; font-size: 11px; font-weight: bold; }}"
+            f"QPushButton:hover {{ background-color: {t['success_hover']}; }}"
+            f"QPushButton:disabled {{ background-color: {t['bg_subtle']}; color: {t['text_disabled']}; }}"
+        )
+        self.editor.apply_theme()
+        self._apply_preview_styling()
+        # Atualiza cor do item principal na lista
+        for i in range(self.file_list.count()):
+            it = self.file_list.item(i)
+            p = it.data(Qt.ItemDataRole.UserRole)
+            if p and os.path.basename(p) == "CANweaver_Projeto.md":
+                it.setForeground(QColor(t["accent_text"]))
+        if self.current_file_path:
+            self._update_preview()
 
     def _apply_preview_styling(self):
         """Estiliza a área de visualização Markdown com suporte a cabeçalhos, código e tabelas."""
-        self.previewer.setStyleSheet("""
-            QTextBrowser {
-                background-color: #121214;
-                color: #e4e4e7;
-                border: 1px solid #27272a;
+        t = theme_manager.tokens
+        self.previewer.setStyleSheet(f"""
+            QTextBrowser {{
+                background-color: {t['bg_surface']};
+                color: {t['text_primary']};
+                border: 1px solid {t['border']};
                 border-radius: 6px;
                 padding: 16px 20px;
                 font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
                 font-size: 13px;
                 line-height: 1.6;
-            }
+            }}
         """)
 
         doc = self.previewer.document()
-        doc.setDefaultStyleSheet("""
-            body {
-                color: #e4e4e7;
+        doc.setDefaultStyleSheet(f"""
+            body {{
+                color: {t['text_primary']};
                 font-family: 'Segoe UI', sans-serif;
                 font-size: 13px;
                 line-height: 1.6;
-            }
-            h1 {
-                color: #38bdf8;
+            }}
+            h1 {{
+                color: {t['accent_text']};
                 font-size: 20px;
-                border-bottom: 2px solid #27272a;
+                border-bottom: 2px solid {t['border']};
                 padding-bottom: 6px;
                 margin-top: 10px;
                 margin-bottom: 12px;
-            }
-            h2 {
-                color: #93c5fd;
+            }}
+            h2 {{
+                color: {t['accent_soft']};
                 font-size: 16px;
-                border-bottom: 1px solid #27272a;
+                border-bottom: 1px solid {t['border']};
                 padding-bottom: 4px;
                 margin-top: 14px;
                 margin-bottom: 8px;
-            }
-            h3 {
-                color: #34d399;
+            }}
+            h3 {{
+                color: {t['success']};
                 font-size: 14px;
                 margin-top: 10px;
                 margin-bottom: 6px;
-            }
-            h4, h5, h6 {
-                color: #facc15;
+            }}
+            h4, h5, h6 {{
+                color: {t['warning']};
                 font-size: 13px;
-            }
-            p {
+            }}
+            p {{
                 margin-top: 4px;
                 margin-bottom: 8px;
-            }
-            code {
-                background-color: #1f1f23;
-                color: #38bdf8;
+            }}
+            code {{
+                background-color: {t['code_bg']};
+                color: {t['code_text']};
                 font-family: 'Consolas', monospace;
                 padding: 2px 4px;
                 border-radius: 4px;
-            }
-            pre {
-                background-color: #18181b;
-                color: #f4f4f5;
+            }}
+            pre {{
+                background-color: {t['pre_bg']};
+                color: {t['pre_text']};
                 font-family: 'Consolas', monospace;
                 padding: 10px 14px;
-                border: 1px solid #27272a;
+                border: 1px solid {t['border']};
                 border-radius: 6px;
                 margin: 8px 0;
-            }
-            blockquote {
-                border-left: 3px solid #3b82f6;
+            }}
+            blockquote {{
+                border-left: 3px solid {t['accent']};
                 padding-left: 12px;
                 margin-left: 0;
-                color: #94a3b8;
+                color: {t['text_secondary']};
                 font-style: italic;
-            }
-            ul, ol {
+            }}
+            ul, ol {{
                 margin-top: 4px;
                 margin-bottom: 8px;
                 padding-left: 20px;
-            }
-            li {
+            }}
+            li {{
                 margin-bottom: 4px;
-            }
-            table {
+            }}
+            table {{
                 border-collapse: collapse;
                 margin: 10px 0;
                 width: 100%;
-            }
-            th {
-                background-color: #202024;
-                color: #38bdf8;
+            }}
+            th {{
+                background-color: {t['bg_elevated']};
+                color: {t['accent_text']};
                 padding: 6px 10px;
-                border: 1px solid #27272a;
+                border: 1px solid {t['border']};
                 font-weight: bold;
-            }
-            td {
+            }}
+            td {{
                 padding: 6px 10px;
-                border: 1px solid #27272a;
-            }
-            a {
-                color: #38bdf8;
+                border: 1px solid {t['border']};
+            }}
+            a {{
+                color: {t['accent_text']};
                 text-decoration: none;
-            }
-            hr {
+            }}
+            hr {{
                 border: none;
-                border-top: 1px solid #27272a;
+                border-top: 1px solid {t['border']};
                 margin: 14px 0;
-            }
+            }}
         """)
 
     # ------------------------------------------------------------------
@@ -534,7 +542,7 @@ class DocsTab(QWidget):
 
             if is_main:
                 item.setText(f"★ {bname} (Projeto)")
-                item.setForeground(QColor("#38bdf8"))
+                item.setForeground(QColor(theme_manager.color("accent_text")))
                 item.setToolTip(f"Arquivo oficial de anotações do projeto:\n{path}")
             else:
                 rel = os.path.relpath(path, self.project_dir)
@@ -718,24 +726,6 @@ class DocsTab(QWidget):
         is_main = (bname == "CANweaver_Projeto.md")
 
         menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background-color: #202024;
-                color: #ffffff;
-                border: 1px solid #323238;
-                padding: 4px;
-            }
-            QMenu::item {
-                padding: 6px 16px;
-                border-radius: 4px;
-            }
-            QMenu::item:selected {
-                background-color: #3b82f6;
-            }
-            QMenu::item:disabled {
-                color: #52525b;
-            }
-        """)
 
         act_open = QAction("Abrir no Visualizador", self)
         act_open.triggered.connect(lambda: self.open_file(fpath))

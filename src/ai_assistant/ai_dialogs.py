@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QDesktopServices
 
 from src.ai_assistant.ai_config import load_ai_config, save_ai_config
+from src.theme import theme_manager
 
 
 class AIConfigDialog(QDialog):
@@ -29,16 +30,18 @@ class AIConfigDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
 
+        t = theme_manager.tokens
+
         # Cabeçalho explicativo
         hdr = QLabel("<b>CAN Copilot — Configuração de IA</b>")
-        hdr.setStyleSheet("font-size: 14px; color: #38bdf8;")
+        hdr.setStyleSheet(f"font-size: 14px; color: {t['accent_text']};")
         
         info = QLabel(
             "Configure sua chave de API para habilitar assistência inteligente em tempo real, "
             "análise de deltas de sinal, sugestão de widgets e documentação de engenharia reversa.<br>"
             "<i>Nota: Sua chave é salva exclusivamente na sua máquina e nunca é enviada ao Git.</i>"
         )
-        info.setStyleSheet("color: #a1a1aa; font-size: 11px;")
+        info.setStyleSheet(f"color: {t['text_secondary']}; font-size: 11px;")
         info.setWordWrap(True)
 
         layout.addWidget(hdr)
@@ -46,7 +49,7 @@ class AIConfigDialog(QDialog):
 
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet("color: #323238;")
+        sep.setStyleSheet(f"color: {t['border']};")
         layout.addWidget(sep)
 
         # Formulário
@@ -85,8 +88,8 @@ class AIConfigDialog(QDialog):
         link_layout = QHBoxLayout()
         self.btn_get_key = QPushButton("Obter Chave Gratuita no Google AI Studio")
         self.btn_get_key.setStyleSheet(
-            "QPushButton { background: transparent; color: #60a5fa; text-decoration: underline; border: none; text-align: left; }"
-            "QPushButton:hover { color: #93c5fd; }"
+            f"QPushButton {{ background: transparent; color: {t['accent']}; text-decoration: underline; border: none; text-align: left; }}"
+            f"QPushButton:hover {{ color: {t['accent_soft']}; }}"
         )
         self.btn_get_key.clicked.connect(self._open_key_url)
         link_layout.addWidget(self.btn_get_key)
@@ -127,15 +130,15 @@ class AIConfigDialog(QDialog):
 
         sep2 = QFrame()
         sep2.setFrameShape(QFrame.Shape.HLine)
-        sep2.setStyleSheet("color: #323238;")
+        sep2.setStyleSheet(f"color: {t['border']};")
         layout.addWidget(sep2)
 
         # Botões de Ação
         btn_row = QHBoxLayout()
         self.btn_test = QPushButton("Testar Conexão")
         self.btn_test.setStyleSheet(
-            "QPushButton { background-color: #1e3a5f; color: #93c5fd; padding: 6px 14px; border: 1px solid #1d4ed8; border-radius: 4px; font-weight: bold; }"
-            "QPushButton:hover { background-color: #1d4ed8; color: white; }"
+            f"QPushButton {{ background-color: {t['accent_bg']}; color: {t['accent_soft']}; padding: 6px 14px; border: 1px solid {t['accent']}; border-radius: 4px; font-weight: bold; }}"
+            f"QPushButton:hover {{ background-color: {t['accent_hover']}; color: white; }}"
         )
         self.btn_test.clicked.connect(self._test_connection)
 

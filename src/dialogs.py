@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
     QMenu, QWidget
 )
 from src.version import __version__
+from src.theme import theme_manager
 
 
 class AboutDialog(QDialog):
@@ -53,17 +54,22 @@ class AboutDialog(QDialog):
             "Qualquer modificação ou fork do código-fonte deve obrigatoriamente "
             "creditar os autores originais do projeto."
         )
+        t = theme_manager.tokens
         lbl_license.setWordWrap(True)
         lbl_license.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl_license.setStyleSheet("color: #a1a1aa; font-size: 13px; margin-top: 15px; border-top: 1px solid #323238; padding-top: 10px;")
+        lbl_license.setStyleSheet(
+            f"color: {t['text_secondary']}; font-size: 13px; margin-top: 15px; border-top: 1px solid {t['border']}; padding-top: 10px;"
+        )
         
         self.btn_update = QPushButton("Verificar Atualizações")
         self.btn_update.clicked.connect(self._check_updates)
-        self.btn_update.setStyleSheet("background-color: #3b82f6; color: white; padding: 6px; border-radius: 4px;")
+        self.btn_update.setStyleSheet(f"background-color: {t['accent']}; color: white; padding: 6px; border-radius: 4px;")
         
         btn_ok = QPushButton("Fechar")
         btn_ok.clicked.connect(self.accept)
-        btn_ok.setStyleSheet("background-color: #2e3035; color: white; padding: 6px; border-radius: 4px; min-width: 80px;")
+        btn_ok.setStyleSheet(
+            f"background-color: {t['bg_btn_neutral']}; color: {t['text_primary']}; border: 1px solid {t['border_strong']}; padding: 6px; border-radius: 4px; min-width: 80px;"
+        )
         
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
@@ -155,7 +161,7 @@ class ExportDialog(QDialog):
         layout.addWidget(self.chk_dashboard)
 
         self.lbl_hint = QLabel()
-        self.lbl_hint.setStyleSheet("color: #a1a1aa; font-size: 11px;")
+        self.lbl_hint.setStyleSheet(f"color: {theme_manager.color('text_secondary')}; font-size: 11px;")
         layout.addWidget(self.lbl_hint)
 
         btn_layout = QHBoxLayout()
@@ -495,9 +501,10 @@ class BusDiscoveryDialog(QDialog):
 
         layout = QVBoxLayout(self)
 
+        t = theme_manager.tokens
         # Form de configuração
         form_frame = QFrame()
-        form_frame.setStyleSheet("background-color: #202024; border-radius: 6px; padding: 6px;")
+        form_frame.setStyleSheet(f"background-color: {t['bg_elevated']}; border: 1px solid {t['border']}; border-radius: 6px; padding: 6px;")
         form = QFormLayout(form_frame)
 
         self.cb_interface = QComboBox()
@@ -523,19 +530,19 @@ class BusDiscoveryDialog(QDialog):
 
         # Painel de Status e Progresso
         status_frame = QFrame()
-        status_frame.setStyleSheet("background-color: #18181b; border: 1px solid #323238; border-radius: 6px; padding: 8px;")
+        status_frame.setStyleSheet(f"background-color: {t['bg_panel']}; border: 1px solid {t['border']}; border-radius: 6px; padding: 8px;")
         status_layout = QVBoxLayout(status_frame)
         status_layout.setSpacing(6)
 
         self.lbl_status = QLabel("Pronto para iniciar a descoberta de velocidade.")
-        self.lbl_status.setStyleSheet("font-weight: bold; color: #e4e4e7;")
+        self.lbl_status.setStyleSheet(f"font-weight: bold; color: {t['text_primary']};")
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setFixedHeight(8)
-        self.progress_bar.setStyleSheet("QProgressBar::chunk { background-color: #3b82f6; border-radius: 4px; }")
+        self.progress_bar.setStyleSheet(f"QProgressBar::chunk {{ background-color: {t['accent']}; border-radius: 4px; }}")
 
         status_layout.addWidget(self.lbl_status)
         status_layout.addWidget(self.progress_bar)
@@ -546,15 +553,15 @@ class BusDiscoveryDialog(QDialog):
         self.txt_log = QTextEdit()
         self.txt_log.setReadOnly(True)
         self.txt_log.setStyleSheet(
-            "QTextEdit { background-color: #121214; color: #a1a1aa; border: 1px solid #27272a;"
-            " font-family: monospace; font-size: 11px; border-radius: 4px; }"
+            f"QTextEdit {{ background-color: {t['bg_surface']}; color: {t['text_secondary']}; border: 1px solid {t['border']};"
+            f" font-family: monospace; font-size: 11px; border-radius: 4px; }}"
         )
         layout.addWidget(self.txt_log, 1)
 
         # Botões de Ação
         btn_layout = QHBoxLayout()
         self.btn_start = QPushButton("Iniciar Busca")
-        self.btn_start.setStyleSheet("background-color: #3b82f6; color: white; padding: 8px 16px; border-radius: 4px; font-weight: bold;")
+        self.btn_start.setStyleSheet(f"background-color: {t['accent']}; color: white; padding: 8px 16px; border-radius: 4px; font-weight: bold;")
         self.btn_start.clicked.connect(self._start_scan)
 
         self.btn_stop = QPushButton("Parar")
@@ -564,11 +571,13 @@ class BusDiscoveryDialog(QDialog):
 
         self.btn_apply = QPushButton("Conectar nesta Velocidade")
         self.btn_apply.setEnabled(False)
-        self.btn_apply.setStyleSheet("background-color: #10b981; color: white; padding: 8px 16px; border-radius: 4px; font-weight: bold;")
+        self.btn_apply.setStyleSheet(f"background-color: {t['success']}; color: white; padding: 8px 16px; border-radius: 4px; font-weight: bold;")
         self.btn_apply.clicked.connect(self.accept)
 
         self.btn_close = QPushButton("Fechar")
-        self.btn_close.setStyleSheet("background-color: #2e3035; color: white; padding: 8px 16px; border-radius: 4px;")
+        self.btn_close.setStyleSheet(
+            f"background-color: {t['bg_btn_neutral']}; color: {t['text_primary']}; border: 1px solid {t['border_strong']}; padding: 8px 16px; border-radius: 4px;"
+        )
         self.btn_close.clicked.connect(self.reject)
 
         btn_layout.addWidget(self.btn_start)
@@ -683,10 +692,11 @@ class SocketCANConfigDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
 
+        t = theme_manager.tokens
         # Cabeçalho explicativo
         lbl_info = QLabel(
             "<b>Gerenciador de Interfaces SocketCAN (Linux)</b><br>"
-            "<span style='color: #a1a1aa; font-size: 11px;'>"
+            f"<span style='color: {t['text_secondary']}; font-size: 11px;'>"
             "Configure e inicie a interface de rede CAN no sistema operacional (equivalente ao "
             "<code>sudo ip link set canX up type can bitrate ...</code>).</span>"
         )
@@ -709,7 +719,7 @@ class SocketCANConfigDialog(QDialog):
 
         self.lbl_status_badge = QLabel("⚪ Verificando...")
         self.lbl_status_badge.setStyleSheet(
-            "font-weight: bold; padding: 3px 8px; border-radius: 4px; background-color: #27272a; color: #a1a1aa; font-size: 11px;"
+            f"font-weight: bold; padding: 3px 8px; border-radius: 4px; background-color: {t['bg_subtle']}; color: {t['text_secondary']}; font-size: 11px;"
         )
 
         iface_layout.addWidget(self.cb_iface, 1)
@@ -761,19 +771,21 @@ class SocketCANConfigDialog(QDialog):
 
         # 6. Prévia do comando
         lbl_cmd_title = QLabel("Comando Shell Gerado:")
-        lbl_cmd_title.setStyleSheet("font-weight: bold; color: #a1a1aa; font-size: 11px; margin-top: 6px;")
+        lbl_cmd_title.setStyleSheet(f"font-weight: bold; color: {t['text_secondary']}; font-size: 11px; margin-top: 6px;")
         layout.addWidget(lbl_cmd_title)
 
         cmd_box = QHBoxLayout()
         self.txt_cmd_preview = QLineEdit()
         self.txt_cmd_preview.setReadOnly(True)
         self.txt_cmd_preview.setStyleSheet(
-            "QLineEdit { background-color: #18181b; color: #38bdf8; font-family: monospace; "
-            "border: 1px solid #3f3f46; border-radius: 4px; padding: 6px; font-size: 11px; }"
+            f"QLineEdit {{ background-color: {t['bg_input']}; color: {t['accent_text']}; font-family: monospace; "
+            f"border: 1px solid {t['border_strong']}; border-radius: 4px; padding: 6px; font-size: 11px; }}"
         )
         self.btn_copy_cmd = QPushButton("📋 Copiar")
         self.btn_copy_cmd.setToolTip("Copiar comando para executar manualmente no terminal")
-        self.btn_copy_cmd.setStyleSheet("background-color: #27272a; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
+        self.btn_copy_cmd.setStyleSheet(
+            f"background-color: {t['bg_subtle']}; color: {t['text_primary']}; border: 1px solid {t['border_strong']}; padding: 6px 12px; border-radius: 4px; font-weight: bold;"
+        )
         self.btn_copy_cmd.clicked.connect(self._copy_command)
 
         cmd_box.addWidget(self.txt_cmd_preview, 1)
@@ -798,7 +810,9 @@ class SocketCANConfigDialog(QDialog):
 
         self.btn_vcan = QPushButton("➕ Criar vcan0 Virtual")
         self.btn_vcan.setToolTip("Cria e inicia uma interface virtual (vcan0) para testes no Linux")
-        self.btn_vcan.setStyleSheet("background-color: #3f3f46; color: white; padding: 8px 12px; border-radius: 4px;")
+        self.btn_vcan.setStyleSheet(
+            f"background-color: {t['bg_subtle']}; color: {t['text_primary']}; border: 1px solid {t['border_strong']}; padding: 8px 12px; border-radius: 4px;"
+        )
         self.btn_vcan.clicked.connect(self._create_vcan)
 
         actions_layout.addWidget(self.btn_up, 2)
@@ -844,11 +858,12 @@ class SocketCANConfigDialog(QDialog):
     def _on_iface_changed(self):
         iface = self.cb_iface.currentText().strip()
         status = get_can_interface_status(iface)
+        t = theme_manager.tokens
         if status.get("state") == "UP":
             br_str = f" @ {status['bitrate']} bps" if status.get("bitrate") else ""
             self.lbl_status_badge.setText(f"🟢 ATIVA (UP){br_str}")
             self.lbl_status_badge.setStyleSheet(
-                "font-weight: bold; padding: 3px 8px; border-radius: 4px; background-color: #064e3b; color: #34d399; font-size: 11px;"
+                f"font-weight: bold; padding: 3px 8px; border-radius: 4px; background-color: {t['success_bg']}; color: {t['success_text']}; font-size: 11px;"
             )
             if status.get("bitrate"):
                 idx = self.cb_bitrate.findText(str(status["bitrate"]))
@@ -859,12 +874,12 @@ class SocketCANConfigDialog(QDialog):
         elif status.get("state") == "DOWN":
             self.lbl_status_badge.setText("⚪ INATIVA (DOWN)")
             self.lbl_status_badge.setStyleSheet(
-                "font-weight: bold; padding: 3px 8px; border-radius: 4px; background-color: #451a03; color: #fbbf24; font-size: 11px;"
+                f"font-weight: bold; padding: 3px 8px; border-radius: 4px; background-color: {t['warning_bg']}; color: {t['warning_text']}; font-size: 11px;"
             )
         else:
             self.lbl_status_badge.setText("⚪ NÃO ENCONTRADA")
             self.lbl_status_badge.setStyleSheet(
-                "font-weight: bold; padding: 3px 8px; border-radius: 4px; background-color: #27272a; color: #a1a1aa; font-size: 11px;"
+                f"font-weight: bold; padding: 3px 8px; border-radius: 4px; background-color: {t['bg_subtle']}; color: {t['text_secondary']}; font-size: 11px;"
             )
         self._update_command_preview()
 
@@ -1140,11 +1155,6 @@ class ConnectionDialog(QDialog):
 
         detected = get_available_can_interfaces()
         menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu { background-color: #27272a; color: #e4e4e7; border: 1px solid #3f3f46; padding: 4px; }
-            QMenu::item { padding: 6px 16px; border-radius: 3px; }
-            QMenu::item:selected { background-color: #3b82f6; color: white; }
-        """)
         for iface in detected:
             st = get_can_interface_status(iface)
             state = st.get("state", "UNKNOWN")
@@ -1180,6 +1190,7 @@ class ConnectionDialog(QDialog):
         except ValueError:
             selected_br = 500000
 
+        t = theme_manager.tokens
         if state == "UP":
             if active_br is None or active_br == selected_br:
                 br_txt = f" ({active_br} bps)" if active_br else ""
@@ -1187,7 +1198,7 @@ class ConnectionDialog(QDialog):
                     f"🟢 <b>{ch} já está ATIVA{br_txt}</b> — conectará direto sem derrubar outros programas."
                 )
                 self.lbl_can_status.setStyleSheet(
-                    "background-color: #062c22; color: #6ee7b7; border-left: 3px solid #10b981; "
+                    f"background-color: {t['success_bg_soft']}; color: {t['success_text']}; border-left: 3px solid {t['success']}; "
                     "padding: 5px 8px; border-radius: 3px; font-size: 11px;"
                 )
             else:
@@ -1196,7 +1207,7 @@ class ConnectionDialog(QDialog):
                     "Ao conectar, o programa perguntará se deseja manter ou reiniciar."
                 )
                 self.lbl_can_status.setStyleSheet(
-                    "background-color: #2e2006; color: #fcd34d; border-left: 3px solid #f59e0b; "
+                    f"background-color: {t['warning_bg']}; color: {t['warning_text']}; border-left: 3px solid {t['warning']}; "
                     "padding: 5px 8px; border-radius: 3px; font-size: 11px;"
                 )
         elif state == "DOWN":
@@ -1204,7 +1215,7 @@ class ConnectionDialog(QDialog):
                 f"🟡 <b>{ch} encontrada (INATIVA / DOWN)</b> — o CANweaver iniciará a interface ao conectar."
             )
             self.lbl_can_status.setStyleSheet(
-                "background-color: #272212; color: #fde68a; border-left: 3px solid #eab308; "
+                f"background-color: {t['warning_bg_alt']}; color: {t['warning_text_alt']}; border-left: 3px solid {t['warning']}; "
                 "padding: 5px 8px; border-radius: 3px; font-size: 11px;"
             )
         else:
@@ -1212,7 +1223,7 @@ class ConnectionDialog(QDialog):
                 f"⚪ <b>Interface '{ch}' não encontrada</b> — conecte o adaptador USB ou use 'Configurar Interface'."
             )
             self.lbl_can_status.setStyleSheet(
-                "background-color: #1f1f23; color: #a1a1aa; border-left: 3px solid #52525b; "
+                f"background-color: {t['bg_elevated']}; color: {t['text_secondary']}; border-left: 3px solid {t['border_strong']}; "
                 "padding: 5px 8px; border-radius: 3px; font-size: 11px;"
             )
 
@@ -1256,11 +1267,6 @@ class ConnectionDialog(QDialog):
                 return
 
             menu = QMenu(self)
-            menu.setStyleSheet("""
-                QMenu { background-color: #27272a; color: #e4e4e7; border: 1px solid #3f3f46; padding: 4px; }
-                QMenu::item { padding: 6px 16px; border-radius: 3px; }
-                QMenu::item:selected { background-color: #3b82f6; color: white; }
-            """)
             for p in comports:
                 device = p.device
                 desc = p.description or ""
@@ -1282,16 +1288,17 @@ class ConnectionDialog(QDialog):
         is_socketcan = (iface == "socketcan")
         is_slcan = (iface == "slcan")
 
+        t = theme_manager.tokens
         style_primary = (
-            "background-color: #062c22; color: #a7f3d0; border-left: 3px solid #10b981; "
+            f"background-color: {t['success_bg_soft']}; color: {t['success_text']}; border-left: 3px solid {t['success']}; "
             "padding: 6px 8px; border-radius: 3px; font-size: 11px;"
         )
         style_info = (
-            "background-color: #142230; color: #bae6fd; border-left: 3px solid #38bdf8; "
+            f"background-color: {t['accent_bg_soft']}; color: {t['accent_bg_text']}; border-left: 3px solid {t['accent_text']}; "
             "padding: 6px 8px; border-radius: 3px; font-size: 11px;"
         )
         style_warn = (
-            "background-color: #2e2006; color: #fcd34d; border-left: 3px solid #f59e0b; "
+            f"background-color: {t['warning_bg']}; color: {t['warning_text']}; border-left: 3px solid {t['warning']}; "
             "padding: 6px 8px; border-radius: 3px; font-size: 11px;"
         )
 
@@ -1529,7 +1536,7 @@ class CommentDialog(QDialog):
         self.layout = QVBoxLayout(self)
         lbl = QLabel(
             f"Comentário para {target}:<br>"
-            "<small style='color:#a1a1aa'>(Shift+Enter para pular linha, Enter para Salvar)</small>"
+            f"<small style='color:{theme_manager.color('text_secondary')}'>(Shift+Enter para pular linha, Enter para Salvar)</small>"
         )
         self.layout.addWidget(lbl)
 

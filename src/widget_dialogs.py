@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
     QColorDialog, QFrame, QSizePolicy, QWidget, QScrollArea, QGroupBox, QTabWidget
 )
 from PyQt6.QtGui import QColor, QPainter, QPen, QBrush
+from src.theme import theme_manager
 
 
 # ---------------------------------------------------------------------------
@@ -23,11 +24,12 @@ def _make_toggle_btn(label: str, checked: bool = False, tooltip: str = "") -> QP
     btn.setChecked(checked)
     btn.setFixedSize(30, 30)
     btn.setToolTip(tooltip)
+    t = theme_manager.tokens
     btn.setStyleSheet(
-        "QPushButton { background-color: #2e3035; color: white; border: 1px solid #444;"
+        f"QPushButton {{ background-color: {t['bg_btn_neutral']}; color: {t['text_primary']}; border: 1px solid {t['border_strong']};"
         "  border-radius: 4px; font-weight: bold; }"
-        "QPushButton:checked { background-color: #3b82f6; border-color: #3b82f6; }"
-        "QPushButton:hover { background-color: #3a3f47; }"
+        f"QPushButton:checked {{ background-color: {t['accent']}; color: white; border-color: {t['accent']}; }}"
+        f"QPushButton:hover {{ background-color: {t['bg_btn_neutral_hover']}; }}"
     )
     return btn
 
@@ -142,7 +144,8 @@ class LabelDialog(QDialog):
         # Cor do texto
         color_layout = QHBoxLayout()
         color_layout.addWidget(QLabel("Cor do texto:"))
-        init_color = config.get("color", "#ffffff") if config else "#ffffff"
+        default_color = theme_manager.color("text_strong")
+        init_color = config.get("color", default_color) if config else default_color
         self.btn_color = _color_preview_btn(init_color, init_color)
         self.btn_color.clicked.connect(lambda: self._pick_color())
         color_layout.addWidget(self.btn_color)
@@ -673,9 +676,10 @@ class GaugeDialog(QDialog):
         self.chk_snap_size.toggled.connect(self._on_snap_toggled)
 
         # Cartão de resumo da decodificação ativa
+        t = theme_manager.tokens
         self.lbl_signal_summary = QLabel()
         self.lbl_signal_summary.setStyleSheet(
-            "QLabel { background-color: #27272a; color: #38bdf8; border: 1px solid #3f3f46; "
+            f"QLabel {{ background-color: {t['bg_subtle']}; color: {t['accent_text']}; border: 1px solid {t['border_strong']}; "
             "border-radius: 6px; padding: 8px 12px; font-size: 11px; font-weight: bold; }"
         )
         self.lbl_signal_summary.setWordWrap(True)
@@ -1551,8 +1555,9 @@ class IncrementalControllerDialog(QDialog):
         outer.addWidget(sep1)
 
         # Cabeçalho dos Canais
+        t = theme_manager.tokens
         lbl_channels = QLabel("Canais de Controle / Bytes:")
-        lbl_channels.setStyleSheet("font-weight: bold; color: white; font-size: 13px;")
+        lbl_channels.setStyleSheet(f"font-weight: bold; color: {t['text_strong']}; font-size: 13px;")
         outer.addWidget(lbl_channels)
 
         col_hdr = QHBoxLayout()
@@ -1803,7 +1808,8 @@ class ShapePreviewWidget(QWidget):
         self.fill_color = "transparent"
         self.corner_radius = 0
         self.orientation = "horizontal"
-        self.setStyleSheet("background-color: #18181b; border: 1px solid #27272a; border-radius: 6px;")
+        t = theme_manager.tokens
+        self.setStyleSheet(f"background-color: {t['canvas_bg']}; border: 1px solid {t['border']}; border-radius: 6px;")
 
     def update_params(self, shape_type, stroke_color, stroke_width, stroke_style, fill_color, corner_radius, orientation):
         self.shape_type = shape_type
@@ -1820,7 +1826,7 @@ class ShapePreviewWidget(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         # Fundo do preview idêntico ao canvas do CANweaver
-        painter.fillRect(self.rect(), QColor("#18181b"))
+        painter.fillRect(self.rect(), QColor(theme_manager.color("canvas_bg")))
 
         pen_color = QColor(self.stroke_color) if self.stroke_color else QColor("#3b82f6")
         pen = QPen(pen_color, max(1, min(12, self.stroke_width)))
@@ -2150,48 +2156,50 @@ class CustomPythonDialog(QDialog):
         self.setWindowTitle(f"Configuração do Widget: {widget_name}")
         self.setMinimumWidth(480)
         self.resize(500, 620)
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #202024;
-                color: #e4e4e7;
+        t = theme_manager.tokens
+        self.setStyleSheet(f"""
+            QDialog {{
+                background-color: {t['bg_app']};
+                color: {t['text_primary']};
                 font-family: 'Segoe UI', sans-serif;
-            }
-            QGroupBox {
-                border: 1px solid #3f3f46;
+            }}
+            QGroupBox {{
+                border: 1px solid {t['border_strong']};
                 border-radius: 6px;
                 margin-top: 10px;
                 padding-top: 14px;
                 font-weight: bold;
-                color: #38bdf8;
+                color: {t['accent_text']};
                 font-size: 11px;
-            }
-            QGroupBox::title {
+            }}
+            QGroupBox::title {{
                 subcontrol-origin: margin;
                 left: 10px;
                 padding: 0 4px;
-            }
-            QCheckBox {
-                color: #e4e4e7;
+            }}
+            QCheckBox {{
+                color: {t['text_primary']};
                 font-size: 11px;
                 spacing: 6px;
-            }
-            QLabel {
-                color: #d4d4d8;
+            }}
+            QLabel {{
+                color: {t['text_primary']};
                 font-size: 11px;
-            }
-            QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
-                background-color: #2e3035;
-                color: #ffffff;
-                border: 1px solid #444;
+            }}
+            QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
+                background-color: {t['bg_input']};
+                color: {t['text_primary']};
+                border: 1px solid {t['border_strong']};
                 border-radius: 4px;
                 padding: 4px 6px;
                 font-size: 11px;
-            }
-            QComboBox QAbstractItemView {
-                background-color: #202024;
-                color: #ffffff;
-                selection-background-color: #0284c7;
-            }
+            }}
+            QComboBox QAbstractItemView {{
+                background-color: {t['bg_surface']};
+                color: {t['text_primary']};
+                selection-background-color: {t['accent']};
+                selection-color: #ffffff;
+            }}
         """)
         self._build_ui()
 
@@ -2277,26 +2285,31 @@ class CustomPythonDialog(QDialog):
         l_script.setContentsMargins(10, 8, 10, 8)
         l_script.setSpacing(8)
 
+        t = theme_manager.tokens
         path_layout = QHBoxLayout()
         self.txt_path = QLineEdit(self._script_path)
         self.txt_path.setReadOnly(True)
-        self.txt_path.setStyleSheet("background-color: #2e3035; color: #a1a1aa; border: 1px solid #444; border-radius: 4px; padding: 4px;")
+        self.txt_path.setStyleSheet(
+            f"background-color: {t['bg_elevated']}; color: {t['text_secondary']}; border: 1px solid {t['border_strong']}; border-radius: 4px; padding: 4px;"
+        )
         path_layout.addWidget(self.txt_path)
 
         btn_browse = QPushButton("Procurar...")
-        btn_browse.setStyleSheet("background-color: #3b82f6; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;")
+        btn_browse.setStyleSheet(f"background-color: {t['accent']}; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;")
         btn_browse.clicked.connect(self._browse_script)
         path_layout.addWidget(btn_browse)
         l_script.addLayout(path_layout)
 
         action_layout = QHBoxLayout()
         btn_reload = QPushButton("🔄 Recarregar Código (Hot-reload)")
-        btn_reload.setStyleSheet("background-color: #10b981; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
+        btn_reload.setStyleSheet(f"background-color: {t['success']}; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
         btn_reload.clicked.connect(self._on_reload)
         action_layout.addWidget(btn_reload)
 
         btn_open_file = QPushButton("📝 Abrir no Editor")
-        btn_open_file.setStyleSheet("background-color: #2e3035; color: white; padding: 6px 12px; border-radius: 4px; border: 1px solid #444;")
+        btn_open_file.setStyleSheet(
+            f"background-color: {t['bg_btn_neutral']}; color: {t['text_primary']}; padding: 6px 12px; border-radius: 4px; border: 1px solid {t['border_strong']};"
+        )
         btn_open_file.clicked.connect(self._open_in_editor)
         action_layout.addWidget(btn_open_file)
         l_script.addLayout(action_layout)
@@ -2335,7 +2348,9 @@ class CustomPythonDialog(QDialog):
         btn_box.setSpacing(8)
 
         btn_cancel = QPushButton("Cancelar", self)
-        btn_cancel.setStyleSheet("background-color: #2e3035; color: white; padding: 8px 16px; border-radius: 4px;")
+        btn_cancel.setStyleSheet(
+            f"background-color: {t['bg_btn_neutral']}; color: {t['text_primary']}; border: 1px solid {t['border_strong']}; padding: 8px 16px; border-radius: 4px;"
+        )
         btn_cancel.clicked.connect(self.reject)
         btn_box.addWidget(btn_cancel)
 

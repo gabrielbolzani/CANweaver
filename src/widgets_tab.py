@@ -32,6 +32,7 @@ from src.custom_widget_api import (
     resolve_custom_widget_path,
     open_path_in_system
 )
+from src.theme import theme_manager
 
 
 
@@ -90,7 +91,7 @@ class CanvasWidget(QFrame):
         if not self.show_grid:
             return
         painter = QPainter(self)
-        painter.setPen(QPen(QColor("#404040"), 1, Qt.PenStyle.DotLine))
+        painter.setPen(QPen(QColor(theme_manager.color("grid_line")), 1, Qt.PenStyle.DotLine))
         grid_size = self.grid_size
         for x in range(0, self.width(), grid_size):
             painter.drawLine(x, 0, x, self.height())
@@ -572,11 +573,6 @@ class DashboardWidget(QWidget):
             canvas._clean_selected_widgets()
         selected = [w for w in list(getattr(canvas, "selected_widgets", [])) if is_widget_alive(w)]
         menu = QMenu(self)
-        menu.setStyleSheet(
-            "QMenu { background-color: #202024; color: white; border: 1px solid #323238; }"
-            "QMenu::item { padding: 6px 24px; }"
-            "QMenu::item:selected { background-color: #3b82f6; }"
-        )
 
         if len(selected) > 1 and self in selected:
             # Ações em lote para múltiplos widgets selecionados
@@ -1100,7 +1096,7 @@ class IndicatorWidget(DashboardWidget):
         layout.setContentsMargins(5, 5, 5, 5)
         
         self.lbl_title = QLabel(str(self.config.get("name", "")))
-        self.lbl_title.setStyleSheet("color: #a1a1aa; font-size: 11px;")
+        self.lbl_title.setStyleSheet(f"color: {theme_manager.color('text_secondary')}; font-size: 11px;")
         self.lbl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         
         self.lbl_display = QLabel()
@@ -1136,7 +1132,7 @@ class IndicatorWidget(DashboardWidget):
             self.lbl_display.setStyleSheet(f"color: {color}; font-size: {led_size}px;")
         else:
             self.lbl_display.setText(str(val))
-            self.lbl_display.setStyleSheet("color: white; font-size: 14px; font-weight: bold;")
+            self.lbl_display.setStyleSheet(f"color: {theme_manager.color('text_strong')}; font-size: 14px; font-weight: bold;")
 
 
 
@@ -1178,7 +1174,7 @@ class MultiIndicatorWidget(DashboardWidget):
         layout.setSpacing(2)
         
         self.lbl_title = QLabel(str(self.config.get("name", "")))
-        self.lbl_title.setStyleSheet("color: #a1a1aa; font-size: 11px;")
+        self.lbl_title.setStyleSheet(f"color: {theme_manager.color('text_secondary')}; font-size: 11px;")
         self.lbl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         
         self.lbl_display = QLabel()
@@ -1186,7 +1182,7 @@ class MultiIndicatorWidget(DashboardWidget):
 
         self.lbl_aux = QLabel()
         self.lbl_aux.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_aux.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        self.lbl_aux.setStyleSheet(f"color: {theme_manager.color('text_secondary')}; font-size: 11px;")
         self.lbl_aux.setWordWrap(True)
         
         layout.addWidget(self.lbl_title)
@@ -1552,6 +1548,7 @@ class GaugeWidget(DashboardWidget):
         bar_color = QColor(r, g, 60)
 
         if style == "Barra Horizontal":
+            t = theme_manager.tokens
             pad_x = max(6, min(14, int(W * 0.03)))
             avail_w = max(10, W - (pad_x * 2))
 
@@ -1560,7 +1557,7 @@ class GaugeWidget(DashboardWidget):
                 hdr_h = min(22, max(14, int(H * 0.32)))
                 y_hdr = 2
                 
-                painter.setPen(QColor("#a1a1aa"))
+                painter.setPen(QColor(t["text_secondary"]))
                 font_name = QFont()
                 font_name.setPixelSize(min(13, max(8, int(hdr_h * 0.75))))
                 painter.setFont(font_name)
@@ -1568,7 +1565,7 @@ class GaugeWidget(DashboardWidget):
                 painter.drawText(pad_x, y_hdr, name_w, hdr_h,
                                  Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
 
-                painter.setPen(QColor("#ffffff"))
+                painter.setPen(QColor(t["text_strong"]))
                 font_val = QFont()
                 font_val.setPixelSize(min(14, max(9, int(hdr_h * 0.85))))
                 font_val.setBold(True)
@@ -1582,8 +1579,8 @@ class GaugeWidget(DashboardWidget):
                 h_bar = max(6, H - y_bar - 4)
                 radius = min(4, max(2, h_bar // 2))
 
-                painter.setBrush(QBrush(QColor("#27272a")))
-                painter.setPen(QPen(QColor("#3f3f46"), 1))
+                painter.setBrush(QBrush(QColor(t["gauge_track_bg"])))
+                painter.setPen(QPen(QColor(t["gauge_track_border"]), 1))
                 painter.drawRoundedRect(pad_x, y_bar, avail_w, h_bar, radius, radius)
 
                 w_fill = int(avail_w * ratio)
@@ -1600,8 +1597,8 @@ class GaugeWidget(DashboardWidget):
                 h_bar = max(6, H - (pad_y * 2))
                 radius = min(4, max(2, h_bar // 2))
 
-                painter.setBrush(QBrush(QColor("#27272a")))
-                painter.setPen(QPen(QColor("#3f3f46"), 1))
+                painter.setBrush(QBrush(QColor(t["gauge_track_bg"])))
+                painter.setPen(QPen(QColor(t["gauge_track_border"]), 1))
                 painter.drawRoundedRect(pad_x, pad_y, avail_w, h_bar, radius, radius)
 
                 w_fill = int(avail_w * ratio)
@@ -1614,7 +1611,7 @@ class GaugeWidget(DashboardWidget):
                         painter.drawRoundedRect(pad_x, pad_y, w_fill, h_bar, radius, radius)
 
                 label_txt = f"{name}: {val_text}" if name else val_text
-                painter.setPen(QColor("#ffffff"))
+                painter.setPen(QColor(t["text_strong"]))
                 font_val = QFont()
                 font_val.setPixelSize(min(13, max(8, h_bar - 4)))
                 font_val.setBold(True)
@@ -1623,12 +1620,13 @@ class GaugeWidget(DashboardWidget):
                                  Qt.AlignmentFlag.AlignCenter, label_txt)
 
         elif style == "Barra Vertical":
+            t = theme_manager.tokens
             if H >= 60:
                 # Topo: Nome
                 if name:
                     hdr_h = min(20, max(12, int(H * 0.08)))
                     y_hdr = 2
-                    painter.setPen(QColor("#a1a1aa"))
+                    painter.setPen(QColor(t["text_secondary"]))
                     font_name = QFont()
                     font_name.setPixelSize(min(12, max(8, int(W / 5), int(hdr_h * 0.8))))
                     painter.setFont(font_name)
@@ -1641,7 +1639,7 @@ class GaugeWidget(DashboardWidget):
                 # Base: Valor numérico
                 val_h = min(24, max(14, int(H * 0.10)))
                 y_val = H - val_h - 2
-                painter.setPen(QColor("#ffffff"))
+                painter.setPen(QColor(t["text_strong"]))
                 font_val = QFont()
                 font_val.setPixelSize(min(14, max(9, int(W / 4.5), int(val_h * 0.85))))
                 font_val.setBold(True)
@@ -1663,8 +1661,8 @@ class GaugeWidget(DashboardWidget):
                 x_bar = (W - w_bar) // 2
                 radius = min(4, max(2, w_bar // 2))
 
-                painter.setBrush(QBrush(QColor("#27272a")))
-                painter.setPen(QPen(QColor("#3f3f46"), 1))
+                painter.setBrush(QBrush(QColor(t["gauge_track_bg"])))
+                painter.setPen(QPen(QColor(t["gauge_track_border"]), 1))
                 painter.drawRoundedRect(x_bar, y_bar, w_bar, h_bar, radius, radius)
 
                 h_fill = int(h_bar * ratio)
@@ -1683,8 +1681,8 @@ class GaugeWidget(DashboardWidget):
                 x_bar = (W - w_bar) // 2
                 radius = min(4, max(2, w_bar // 2))
 
-                painter.setBrush(QBrush(QColor("#27272a")))
-                painter.setPen(QPen(QColor("#3f3f46"), 1))
+                painter.setBrush(QBrush(QColor(t["gauge_track_bg"])))
+                painter.setPen(QPen(QColor(t["gauge_track_border"]), 1))
                 painter.drawRoundedRect(x_bar, pad_y, w_bar, h_bar, radius, radius)
 
                 h_fill = int(h_bar * ratio)
@@ -1696,7 +1694,7 @@ class GaugeWidget(DashboardWidget):
                     else:
                         painter.drawRoundedRect(x_bar, pad_y + h_bar - h_fill, w_bar, h_fill, radius, radius)
 
-                painter.setPen(QColor("#ffffff"))
+                painter.setPen(QColor(t["text_strong"]))
                 font_val = QFont()
                 font_val.setPixelSize(min(12, max(8, h_bar // 2)))
                 font_val.setBold(True)
@@ -1705,9 +1703,10 @@ class GaugeWidget(DashboardWidget):
                                  Qt.AlignmentFlag.AlignCenter, val_text)
 
         elif style == "Arco":
+            t = theme_manager.tokens
             hdr_h = min(22, max(14, int(H * 0.14)))
             y_title = H - hdr_h - 2
-            painter.setPen(QColor("#a1a1aa"))
+            painter.setPen(QColor(t["text_secondary"]))
             font_name = QFont()
             font_name.setPixelSize(min(13, max(8, int(hdr_h * 0.8))))
             painter.setFont(font_name)
@@ -1723,7 +1722,7 @@ class GaugeWidget(DashboardWidget):
             radius = (arc_size // 2) - margin
             pen_width = max(4, arc_size // 12)
 
-            pen_bg = QPen(QColor("#3f3f46"), pen_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            pen_bg = QPen(QColor(t["gauge_arc_bg"]), pen_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
             painter.setPen(pen_bg)
             start_angle = 225 * 16
             span_angle  = -270 * 16
@@ -1744,15 +1743,15 @@ class GaugeWidget(DashboardWidget):
             needle_len = max(4, radius - pen_width - (arc_size // 20))
             nx = cx + needle_len * math.cos(angle_rad)
             ny = cy - needle_len * math.sin(angle_rad)
-            painter.setPen(QPen(QColor("#ffffff"), max(2, arc_size // 50), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setPen(QPen(QColor(t["gauge_needle"]), max(2, arc_size // 50), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.drawLine(int(cx), int(cy), int(nx), int(ny))
 
-            painter.setBrush(QBrush(QColor("#a1a1aa")))
+            painter.setBrush(QBrush(QColor(t["gauge_hub"])))
             painter.setPen(Qt.PenStyle.NoPen)
             center_dot = max(4, arc_size // 15)
             painter.drawEllipse(cx - center_dot // 2, cy - center_dot // 2, center_dot, center_dot)
 
-            painter.setPen(QColor("#ffffff"))
+            painter.setPen(QColor(t["text_strong"]))
             font_val = QFont()
             font_val.setPixelSize(min(26, max(10, arc_size // 7)))
             font_val.setBold(True)
@@ -1760,7 +1759,7 @@ class GaugeWidget(DashboardWidget):
             painter.drawText(cx - arc_size // 2, cy + radius // 4, arc_size, 26,
                              Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, val_text)
 
-            painter.setPen(QColor("#71717a"))
+            painter.setPen(QColor(t["text_muted"]))
             font_mm = QFont()
             font_mm.setPixelSize(min(11, max(7, arc_size // 16)))
             painter.setFont(font_mm)
@@ -1775,7 +1774,7 @@ class GaugeWidget(DashboardWidget):
         elif style == "Texto Apenas":
             if name and H >= 36:
                 hdr_h = min(20, max(12, int(H * 0.28)))
-                painter.setPen(QColor("#a1a1aa"))
+                painter.setPen(QColor(theme_manager.color("text_secondary")))
                 font_name = QFont()
                 font_name.setPixelSize(min(13, max(8, int(hdr_h * 0.8))))
                 painter.setFont(font_name)
@@ -1968,6 +1967,9 @@ class IncrementalControllerWidget(DashboardWidget):
                 background-color: #202024;
                 border: 1px solid #323238;
                 border-radius: 8px;
+            }
+            IncrementalControllerWidget QLabel {
+                color: #e4e4e7;
             }
         """)
         self.setMinimumWidth(380)
@@ -2361,11 +2363,15 @@ class TerminalWidget(DashboardWidget):
         else:
             self.setMinimumSize(440, 240)
 
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet("""
             TerminalWidget {
                 background-color: #1a1a1e;
                 border: 1px solid #323238;
                 border-radius: 8px;
+            }
+            TerminalWidget QLabel {
+                color: #e4e4e7;
             }
         """)
 
@@ -2757,6 +2763,8 @@ class WidgetsTab(QWidget):
         if self._can_thread:
             self._can_thread.frame_received.connect(self._broadcast_can_frame)
         self._build_ui()
+        theme_manager.theme_changed.connect(self._apply_theme)
+        self._apply_theme(theme_manager.current_theme)
 
     @property
     def can_thread(self):
@@ -2773,18 +2781,15 @@ class WidgetsTab(QWidget):
         toolbar.setSpacing(8)
         
         self.btn_edit = QPushButton("Layout Travado")
-        self.btn_edit.setStyleSheet("background-color: #2e3035; color: white; padding: 6px 12px; border-radius: 4px;")
         self.btn_edit.setCheckable(True)
         self.btn_edit.toggled.connect(self.toggle_edit_mode)
         
         self.btn_grid = QPushButton("Grade Visível")
-        self.btn_grid.setStyleSheet("background-color: #2e3035; color: white; padding: 6px 12px; border-radius: 4px;")
         self.btn_grid.setCheckable(True)
         self.btn_grid.toggled.connect(self.toggle_grid)
         self.btn_grid.hide()
 
         self.btn_snap = QPushButton("Snap Ativado")
-        self.btn_snap.setStyleSheet("background-color: #3b82f6; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
         self.btn_snap.setCheckable(True)
         self.btn_snap.setChecked(True)
         self.btn_snap.toggled.connect(self.toggle_snap)
@@ -2796,22 +2801,15 @@ class WidgetsTab(QWidget):
         self.cb_snap_size.addItem("Snap: 20 px (Médio)", 20)
         self.cb_snap_size.addItem("Snap: 40 px (Largo)", 40)
         self.cb_snap_size.setCurrentIndex(1)  # 20 px default
-        self.cb_snap_size.setStyleSheet(
-            "QComboBox { background-color: #2e3035; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold; border: 1px solid #444; }"
-            "QComboBox::drop-down { border: none; width: 18px; }"
-            "QComboBox QAbstractItemView { background-color: #202024; color: white; selection-background-color: #3b82f6; }"
-        )
         self.cb_snap_size.currentIndexChanged.connect(self._on_snap_size_changed)
         self.cb_snap_size.hide()
 
         self.btn_center_all = QPushButton("Centralizar Todos")
-        self.btn_center_all.setStyleSheet("background-color: #2e3035; color: white; padding: 6px 12px; border-radius: 4px;")
         self.btn_center_all.setToolTip("Centraliza todos os widgets horizontalmente na tela")
         self.btn_center_all.clicked.connect(self.center_all_widgets)
         self.btn_center_all.hide()
 
         self.btn_snap_all = QPushButton("Alinhar Todos à Grade")
-        self.btn_snap_all.setStyleSheet("background-color: #2e3035; color: white; padding: 6px 12px; border-radius: 4px;")
         self.btn_snap_all.setToolTip("Alinha todos os widgets aos pontos da grade mais próximos")
         self.btn_snap_all.clicked.connect(self.snap_all_widgets)
         self.btn_snap_all.hide()
@@ -2828,13 +2826,60 @@ class WidgetsTab(QWidget):
 
         # Canvas
         self.canvas = CanvasWidget()
-        self.canvas.setStyleSheet("background-color: #1a1a1e; border: 1px solid #323238; border-radius: 8px;")
         self.canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.canvas.customContextMenuRequested.connect(self.show_canvas_context_menu)
         self.canvas.overlay = SelectionOverlay(self.canvas)
         self.canvas.overlay.hide()
         
         main_layout.addWidget(self.canvas, 1)
+
+    def _neutral_toolbar_btn_style(self) -> str:
+        t = theme_manager.tokens
+        return (
+            f"QPushButton {{ background-color: {t['bg_btn_neutral']}; color: {t['text_primary']}; "
+            f"border: 1px solid {t['border_strong']}; padding: 6px 12px; border-radius: 4px; }}"
+            f"QPushButton:hover {{ background-color: {t['bg_btn_neutral_hover']}; color: {t['text_strong']}; }}"
+        )
+
+    def _apply_theme(self, mode: str):
+        t = theme_manager.tokens
+        neutral = self._neutral_toolbar_btn_style()
+        if self.btn_edit.isChecked():
+            self.btn_edit.setStyleSheet(f"background-color: {t['success']}; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
+        else:
+            self.btn_edit.setStyleSheet(neutral)
+
+        if self.btn_grid.isChecked():
+            self.btn_grid.setStyleSheet(f"background-color: {t['accent']}; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
+        else:
+            self.btn_grid.setStyleSheet(neutral)
+
+        if self.btn_snap.isChecked():
+            self.btn_snap.setStyleSheet(f"background-color: {t['accent']}; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
+        else:
+            self.btn_snap.setStyleSheet(neutral)
+
+        self.cb_snap_size.setStyleSheet(
+            f"QComboBox {{ background-color: {t['bg_btn_neutral']}; color: {t['text_primary']}; "
+            f"padding: 5px 10px; border-radius: 4px; font-weight: bold; border: 1px solid {t['border_strong']}; }}"
+            f"QComboBox::drop-down {{ border: none; width: 18px; }}"
+            f"QComboBox QAbstractItemView {{ background-color: {t['bg_surface']}; color: {t['text_primary']}; "
+            f"selection-background-color: {t['accent']}; selection-color: white; }}"
+        )
+        self.btn_center_all.setStyleSheet(neutral)
+        self.btn_snap_all.setStyleSheet(neutral)
+        self.canvas.setStyleSheet(
+            f"background-color: {t['canvas_bg']}; border: 1px solid {t['border_subtle']}; border-radius: 8px;"
+        )
+        self.canvas.update()
+        for child in self.canvas.findChildren(DashboardWidget):
+            if is_widget_alive(child):
+                if isinstance(child, (IndicatorWidget, MultiIndicatorWidget)):
+                    child.lbl_title.setStyleSheet(f"color: {t['text_secondary']}; font-size: 11px;")
+                    if hasattr(child, "lbl_aux"):
+                        child.lbl_aux.setStyleSheet(f"color: {t['text_secondary']}; font-size: 11px;")
+                    child.update_visuals()
+                child.update()
 
     def _on_snap_size_changed(self, index: int):
         size = self.cb_snap_size.currentData()
@@ -2847,7 +2892,6 @@ class WidgetsTab(QWidget):
             return
             
         menu = QMenu(self)
-        menu.setStyleSheet("QMenu { background-color: #202024; color: white; border: 1px solid #323238; } QMenu::item:selected { background-color: #3b82f6; }")
         
         action_label = QAction("Inserir Texto", self)
         action_label.triggered.connect(lambda: self.add_label(pos))
@@ -2872,10 +2916,6 @@ class WidgetsTab(QWidget):
 
         # Submenu de Formas Livres
         menu_shapes = menu.addMenu("Inserir Forma Livre")
-        menu_shapes.setStyleSheet(
-            "QMenu { background-color: #202024; color: white; border: 1px solid #323238; }"
-            "QMenu::item:selected { background-color: #3b82f6; }"
-        )
         action_shape_line = QAction("Linha", self)
         action_shape_line.triggered.connect(lambda: self.add_shape(pos, "line"))
 
@@ -2895,10 +2935,6 @@ class WidgetsTab(QWidget):
 
         # Submenu de Widgets Customizados em Python
         menu_python = menu.addMenu("🐍 Inserir Widget Python (.py)")
-        menu_python.setStyleSheet(
-            "QMenu { background-color: #202024; color: white; border: 1px solid #323238; }"
-            "QMenu::item:selected { background-color: #3b82f6; }"
-        )
 
         grouped_sections = list_available_custom_widgets_grouped()
 
@@ -2927,10 +2963,6 @@ class WidgetsTab(QWidget):
 
             submenu_label = f"📁 {sec_name}"
             sub_menu = menu_python.addMenu(submenu_label)
-            sub_menu.setStyleSheet(
-                "QMenu { background-color: #202024; color: white; border: 1px solid #323238; }"
-                "QMenu::item:selected { background-color: #3b82f6; }"
-            )
 
             if not widgets:
                 empty_act = QAction("(Nenhum widget .py nesta pasta)", self)
@@ -2995,9 +3027,10 @@ class WidgetsTab(QWidget):
 
     def toggle_edit_mode(self, checked):
         self.edit_mode = checked
+        t = theme_manager.tokens
         if checked:
             self.btn_edit.setText("Layout Destravado (Edição)")
-            self.btn_edit.setStyleSheet("background-color: #10b981; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
+            self.btn_edit.setStyleSheet(f"background-color: {t['success']}; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
             self.btn_grid.show()
             self.btn_snap.show()
             self.cb_snap_size.show()
@@ -3010,7 +3043,7 @@ class WidgetsTab(QWidget):
                 self.canvas.overlay.update()
         else:
             self.btn_edit.setText("Layout Travado")
-            self.btn_edit.setStyleSheet("background-color: #2e3035; color: white; padding: 6px 12px; border-radius: 4px;")
+            self.btn_edit.setStyleSheet(self._neutral_toolbar_btn_style())
             self.btn_grid.hide()
             self.btn_grid.setChecked(False)
             self.btn_snap.hide()
@@ -3029,20 +3062,20 @@ class WidgetsTab(QWidget):
         self.canvas.show_grid = checked
         if checked:
             self.btn_grid.setText("Grade Visível")
-            self.btn_grid.setStyleSheet("background-color: #3b82f6; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
+            self.btn_grid.setStyleSheet(f"background-color: {theme_manager.color('accent')}; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
         else:
             self.btn_grid.setText("Grade Oculta")
-            self.btn_grid.setStyleSheet("background-color: #2e3035; color: white; padding: 6px 12px; border-radius: 4px;")
+            self.btn_grid.setStyleSheet(self._neutral_toolbar_btn_style())
         self.canvas.update()
 
     def toggle_snap(self, checked):
         self.canvas.snap_to_grid = checked
         if checked:
             self.btn_snap.setText("Snap Ativado")
-            self.btn_snap.setStyleSheet("background-color: #3b82f6; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
+            self.btn_snap.setStyleSheet(f"background-color: {theme_manager.color('accent')}; color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold;")
         else:
             self.btn_snap.setText("Snap Desativado")
-            self.btn_snap.setStyleSheet("background-color: #2e3035; color: white; padding: 6px 12px; border-radius: 4px;")
+            self.btn_snap.setStyleSheet(self._neutral_toolbar_btn_style())
 
     def center_all_widgets(self):
         """Centraliza todos os widgets horizontalmente no canvas."""

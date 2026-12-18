@@ -38,6 +38,7 @@ from PyQt6.QtGui import QStandardItemModel, QStandardItem, QColor, QAction
 
 from src.delegate import CANItemDelegate
 from src.dialogs import CommentDialog
+from src.theme import theme_manager, DARK_TOKENS, LIGHT_TOKENS
 
 
 class AnalysisTab(QWidget):
@@ -56,6 +57,8 @@ class AnalysisTab(QWidget):
         self.current_bitrate = 500000
 
         self._build_ui()
+        theme_manager.theme_changed.connect(self._apply_theme)
+        self._apply_theme(theme_manager.current_theme)
 
         # Timers internos
         self.fade_timer = QTimer()
@@ -81,38 +84,27 @@ class AnalysisTab(QWidget):
 
         control_layout = QHBoxLayout()
         self.lbl_format = QLabel("Exibição:")
-        self.lbl_format.setStyleSheet("color: #a1a1aa; font-weight: bold;")
 
         self.cb_format = QComboBox()
         self.cb_format.addItems(["HEX", "BIN", "DEC"])
         self.cb_format.setToolTip("Selecionar formato de exibição dos bytes na tabela (HEX, BIN ou DEC)")
-        self.cb_format.setStyleSheet(
-            "QComboBox { background-color: #2e3035; color: white; padding: 4px 10px; border-radius: 4px; font-weight: bold; border: 1px solid #3f3f46; }"
-            "QComboBox::drop-down { border: none; width: 18px; }"
-            "QComboBox QAbstractItemView { background-color: #202024; color: white; selection-background-color: #1e3a8a; }"
-        )
         self.cb_format.currentTextChanged.connect(self.set_display_format)
         self.btn_format = self.cb_format
 
         self.chk_hide_static = QCheckBox("Ocultar Estáticos")
-        self.chk_hide_static.setStyleSheet("color: white;")
         self.chk_hide_static.stateChanged.connect(self.toggle_static_filter)
 
         self.chk_fade = QCheckBox("Fade Inativos")
         self.chk_fade.setChecked(True)
-        self.chk_fade.setStyleSheet("color: white;")
 
         self.chk_highlight_changes = QCheckBox("Destacar Mudanças")
         self.chk_highlight_changes.setChecked(True)
-        self.chk_highlight_changes.setStyleSheet("color: white;")
         self.chk_highlight_changes.setToolTip("Destacar alterações em tempo real (quadradinhos verdes nos bits)")
         self.chk_highlight_changes.stateChanged.connect(self.toggle_highlight_changes)
 
         self.lbl_busload = QLabel("Busload: ---%")
-        self.lbl_busload.setStyleSheet("color: #10b981; font-weight: bold; margin-left: 20px;")
 
         self.lbl_errors = QLabel("Erros CAN: 0")
-        self.lbl_errors.setStyleSheet("color: #e83f5b; font-weight: bold; margin-left: 20px;")
 
         control_layout.addWidget(self.lbl_format)
         control_layout.addWidget(self.cb_format)
@@ -141,16 +133,9 @@ class AnalysisTab(QWidget):
 
         self.btn_export_ids = QPushButton("📄 Exportar IDs (.csv)")
         self.btn_export_ids.setToolTip("Exportar lista de IDs únicos para arquivo CSV (um ID por linha)")
-        self.btn_export_ids.setStyleSheet(
-            "QPushButton { background-color: #27272a; color: #38bdf8; border: 1px solid #38bdf8; "
-            "padding: 5px 12px; border-radius: 4px; font-weight: bold; font-size: 11px; } "
-            "QPushButton:hover { background-color: #38bdf8; color: #09090b; } "
-            "QPushButton:pressed { background-color: #0284c7; color: white; }"
-        )
         self.btn_export_ids.clicked.connect(self.export_unique_ids_csv)
 
         self.lbl_filtered_count = QLabel("Total: 0 IDs")
-        self.lbl_filtered_count.setStyleSheet("color: #94a3b8; font-size: 12px; margin-left: 8px; font-weight: 500;")
 
         filter_layout.addWidget(QLabel("ID:"))
         filter_layout.addWidget(self.txt_filter_id)
@@ -200,10 +185,6 @@ class AnalysisTab(QWidget):
         # Barra de pesquisa discreta na parte inferior da lista de IDs
         self.txt_search_list_ids = QLineEdit()
         self.txt_search_list_ids.setPlaceholderText("Filtrar lista de IDs...")
-        self.txt_search_list_ids.setStyleSheet(
-            "QLineEdit { background-color: #1a1a1e; color: white; border: 1px solid #323238; border-radius: 4px; padding: 4px 8px; font-size: 11px; }"
-            "QLineEdit:focus { border: 1px solid #3b82f6; }"
-        )
         self.txt_search_list_ids.textChanged.connect(self._filter_list_ids_ui)
 
         right_layout.addWidget(self.lbl_id_filter)
@@ -213,6 +194,52 @@ class AnalysisTab(QWidget):
 
         main_layout.addLayout(left_layout, 7)
         main_layout.addLayout(right_layout, 3)
+
+    def _apply_theme(self, mode: str):
+        """Atualiza cores e estilos dinâmicos da aba Análise conforme o tema ativo."""
+        t = theme_manager.tokens
+        self.lbl_format.setStyleSheet(f"color: {t['text_secondary']}; font-weight: bold;")
+        self.cb_format.setStyleSheet(
+            f"QComboBox {{ background-color: {t['bg_btn_neutral']}; color: {t['text_primary']}; "
+            f"padding: 4px 10px; border-radius: 4px; font-weight: bold; border: 1px solid {t['border_strong']}; }}"
+            f"QComboBox::drop-down {{ border: none; width: 18px; }}"
+            f"QComboBox QAbstractItemView {{ background-color: {t['bg_surface']}; color: {t['text_primary']}; "
+            f"selection-background-color: {t['accent']}; selection-color: white; }}"
+        )
+        self.lbl_errors.setStyleSheet(f"color: {t['danger']}; font-weight: bold; margin-left: 20px;")
+        self.btn_export_ids.setStyleSheet(
+            f"QPushButton {{ background-color: {t['bg_subtle']}; color: {t['accent_text']}; border: 1px solid {t['accent_text']}; "
+            f"padding: 5px 12px; border-radius: 4px; font-weight: bold; font-size: 11px; }} "
+            f"QPushButton:hover {{ background-color: {t['accent_text']}; color: #ffffff; }} "
+            f"QPushButton:pressed {{ background-color: {t['accent_hover']}; color: white; }}"
+        )
+        self.lbl_filtered_count.setStyleSheet(
+            f"color: {t['text_secondary']}; font-size: 12px; margin-left: 8px; font-weight: 500;"
+        )
+        self.txt_search_list_ids.setStyleSheet(
+            f"QLineEdit {{ background-color: {t['bg_input']}; color: {t['text_primary']}; "
+            f"border: 1px solid {t['border_subtle']}; border-radius: 4px; padding: 4px 8px; font-size: 11px; }}"
+            f"QLineEdit:focus {{ border: 1px solid {t['accent']}; }}"
+        )
+
+        # Atualiza destaque de células já presentes na tabela
+        old_hl = {DARK_TOKENS["highlight_change_bg"].lower(), LIGHT_TOKENS["highlight_change_bg"].lower()}
+        for info in self.can_database.values():
+            row_idx = info.get("row_index")
+            if row_idx is None:
+                continue
+            for i in range(len(info.get("last_payload", []))):
+                item = self.table_model.item(row_idx, i + 2)
+                if item:
+                    bg = item.background()
+                    if bg and bg.style() != Qt.BrushStyle.NoBrush and bg.color().name().lower() in old_hl:
+                        item.setBackground(QColor(t["highlight_change_bg"]))
+                        item.setForeground(QColor(t["highlight_change_text"]))
+
+        self.apply_fade_effect()
+        self.refresh_annotations()
+        self.update_busload()
+        self.table_view.viewport().update()
 
     def _filter_list_ids_ui(self, search_text: str):
         """Oculta/exibe itens na listWidget de IDs de acordo com a busca rápida."""
@@ -296,7 +323,7 @@ class AnalysisTab(QWidget):
 
             if has_any_annot_in_row:
                 list_item.setToolTip(tt_id or f"ID [{hex_id}] contém anotações nos bytes.")
-                list_item.setForeground(QColor("#facc15"))
+                list_item.setForeground(QColor(theme_manager.color("annot_list_text")))
 
             self.list_ids.addItem(list_item)
             self.table_model.appendRow(row_items)
@@ -330,8 +357,9 @@ class AnalysisTab(QWidget):
                 db_entry["last_change_time"][i] = current_time
                 db_entry["last_payload"][i] = b_val
                 if self.chk_highlight_changes.isChecked():
-                    item.setBackground(QColor("#1e3a8a"))
-                    item.setForeground(QColor("#ffffff"))
+                    t = theme_manager.tokens
+                    item.setBackground(QColor(t["highlight_change_bg"]))
+                    item.setForeground(QColor(t["highlight_change_text"]))
 
         db_entry["is_static"] = (current_time - max(db_entry["last_change_time"])) > 5.0
         self.update_row_visibility(hex_id)
@@ -343,6 +371,7 @@ class AnalysisTab(QWidget):
     def apply_fade_effect(self):
         current_time = time.time()
         fade_enabled = self.chk_fade.isChecked()
+        t = theme_manager.tokens
         for hex_id, info in self.can_database.items():
             row_idx = info["row_index"]
             for i in range(len(info["last_payload"])):
@@ -352,36 +381,37 @@ class AnalysisTab(QWidget):
                 elapsed = current_time - info["last_change_time"][i]
                 if elapsed > 1.0:
                     if fade_enabled:
-                        item.setBackground(QColor("#1a1a1e"))
-                        item.setForeground(QColor("#69697a"))
+                        item.setBackground(QColor(t["fade_old_bg"]))
+                        item.setForeground(QColor(t["fade_old_text"]))
                     else:
                         item.setData(None, Qt.ItemDataRole.BackgroundRole)
                         item.setData(None, Qt.ItemDataRole.ForegroundRole)
                     item.setData(f"{info['last_payload'][i]:08b}", Qt.ItemDataRole.UserRole)
                 elif elapsed > 0.3:
                     if fade_enabled:
-                        item.setBackground(QColor("#1f2937"))
-                        item.setForeground(QColor("#a1a1aa"))
+                        item.setBackground(QColor(t["fade_mid_bg"]))
+                        item.setForeground(QColor(t["fade_mid_text"]))
                     else:
                         item.setData(None, Qt.ItemDataRole.BackgroundRole)
                         item.setData(None, Qt.ItemDataRole.ForegroundRole)
 
     @pyqtSlot()
     def update_busload(self):
+        t = theme_manager.tokens
         if self.current_bitrate > 0 and self.can_thread and self.can_thread.isRunning() \
                 and self.can_thread.mode != "IDLE":
             load_pct = min((self.busload_accumulator / self.current_bitrate) * 100.0, 100.0)
             self.lbl_busload.setText(f"Busload: {load_pct:.1f}%")
             if load_pct < 50:
-                color = "#10b981"
+                color = t["success"]
             elif load_pct < 80:
-                color = "#f59e0b"
+                color = t["warning"]
             else:
-                color = "#e83f5b"
+                color = t["danger"]
             self.lbl_busload.setStyleSheet(f"color: {color}; font-weight: bold; margin-left: 20px;")
         else:
             self.lbl_busload.setText("Busload: ---%")
-            self.lbl_busload.setStyleSheet("color: #69697a; font-weight: bold; margin-left: 20px;")
+            self.lbl_busload.setStyleSheet(f"color: {t['text_muted']}; font-weight: bold; margin-left: 20px;")
         self.busload_accumulator = 0
 
     @pyqtSlot()
@@ -464,7 +494,10 @@ class AnalysisTab(QWidget):
                     item = self.table_model.item(row_idx, i + 2)
                     if item:
                         bg = item.background()
-                        if bg and bg.color().name() == "#1e3a8a":
+                        if bg and bg.color().name().lower() in (
+                            DARK_TOKENS["highlight_change_bg"].lower(),
+                            LIGHT_TOKENS["highlight_change_bg"].lower()
+                        ):
                             item.setData(None, Qt.ItemDataRole.BackgroundRole)
                             item.setData(None, Qt.ItemDataRole.ForegroundRole)
         self.table_view.viewport().update()
@@ -695,10 +728,10 @@ class AnalysisTab(QWidget):
             if list_item:
                 if tt_id or has_any_byte_annot:
                     list_item.setToolTip(tt_id or f"ID [{hex_id}] contém anotações nos bytes.")
-                    list_item.setForeground(QColor("#facc15"))
+                    list_item.setForeground(QColor(theme_manager.color("annot_list_text")))
                 else:
                     list_item.setToolTip("")
-                    list_item.setForeground(QColor("#f4f4f5"))
+                    list_item.setData(Qt.ItemDataRole.ForegroundRole, None)
 
         self.table_view.viewport().update()
 

@@ -19,6 +19,8 @@ from PyQt6.QtCore import Qt, QRect
 from PyQt6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem, QStyle
 from PyQt6.QtGui import QPainter, QColor, QFont, QPen
 
+from src.theme import theme_manager
+
 
 class CANItemDelegate(QStyledItemDelegate):
     def __init__(self, parent=None):
@@ -38,6 +40,8 @@ class CANItemDelegate(QStyledItemDelegate):
         text = index.data(Qt.ItemDataRole.DisplayRole)
         is_binary = text and len(text) == 8 and all(c in '01' for c in text) and index.column() >= 2
 
+        t = theme_manager.tokens
+
         if is_binary:
             painter.save()
 
@@ -55,7 +59,7 @@ class CANItemDelegate(QStyledItemDelegate):
             rect = option.rect
             header_str = "76543210"
 
-            painter.setPen(QColor("#69697a"))
+            painter.setPen(QColor(t["bit_header"]))
             header_font = QFont("Courier New", 7)
             painter.setFont(header_font)
             painter.drawText(rect.adjusted(0, 2, 0, 0),
@@ -75,6 +79,10 @@ class CANItemDelegate(QStyledItemDelegate):
             start_x = rect.x() + (rect.width() - total_draw_width) // 2
             start_y = rect.y() + 14
 
+            bg_color_name = bg_brush.color().name().lower() if bg_brush else ""
+            fade_old = t["fade_old_bg"].lower()
+            fade_mid = t["fade_mid_bg"].lower()
+
             for i in range(8):
                 bit_rect = QRect(int(start_x + i * (square_size + spacing)),
                                  int(start_y), int(square_size), int(square_size))
@@ -82,34 +90,32 @@ class CANItemDelegate(QStyledItemDelegate):
                 bit_val = text[i]
                 changed = (bit_val != old_bin[i]) and getattr(self, "highlight_changes", True)
 
-                bg_color_name = bg_brush.color().name() if bg_brush else ""
-
                 if changed:
-                    fill_color = QColor("#04d361")
-                    pen_color = QColor("#04d361")
+                    fill_color = QColor(t["bit_changed"])
+                    pen_color = QColor(t["bit_changed"])
                 else:
-                    if bg_color_name == "#1a1a1e":
-                        fill_color = QColor("#202024") if bit_val == '1' else QColor("#1a1a1e")
-                        pen_color = QColor("#29292e") if bit_val == '1' else QColor("#202024")
-                    elif bg_color_name == "#1f2937":
-                        fill_color = QColor("#323238") if bit_val == '1' else QColor("#1f2937")
-                        pen_color = QColor("#404040") if bit_val == '1' else QColor("#29292e")
+                    if bg_color_name == fade_old:
+                        fill_color = QColor(t["bit_old_on_fill"] if bit_val == '1' else t["bit_old_off_fill"])
+                        pen_color = QColor(t["bit_old_on_pen"] if bit_val == '1' else t["bit_old_off_pen"])
+                    elif bg_color_name == fade_mid:
+                        fill_color = QColor(t["bit_mid_on_fill"] if bit_val == '1' else t["bit_mid_off_fill"])
+                        pen_color = QColor(t["bit_mid_on_pen"] if bit_val == '1' else t["bit_mid_off_pen"])
                     else:
-                        fill_color = QColor("#000000") if bit_val == '1' else QColor("#ffffff")
-                        pen_color = QColor("#000000") if bit_val == '1' else QColor("#323238")
+                        fill_color = QColor(t["bit_on_fill"] if bit_val == '1' else t["bit_off_fill"])
+                        pen_color = QColor(t["bit_on_pen"] if bit_val == '1' else t["bit_off_pen"])
 
                 painter.setBrush(fill_color)
 
                 bit_annotated = (annotated_mask & (1 << (7 - i))) != 0
                 if bit_annotated:
-                    painter.setPen(QPen(QColor("#facc15"), 2))
+                    painter.setPen(QPen(QColor(t["annot_border"]), 2))
                 else:
                     painter.setPen(pen_color)
 
                 painter.drawRect(bit_rect)
 
             if has_byte_annot:
-                pen = QPen(QColor("#facc15"))
+                pen = QPen(QColor(t["annot_border"]))
                 pen.setWidth(2)
                 painter.setPen(pen)
                 painter.drawRect(option.rect.adjusted(1, 1, -2, -2))
@@ -119,7 +125,7 @@ class CANItemDelegate(QStyledItemDelegate):
             super().paint(painter, option, index)
             if is_annotated:
                 painter.save()
-                pen = QPen(QColor("#facc15"))
+                pen = QPen(QColor(t["annot_border"]))
                 pen.setWidth(2)
                 painter.setPen(pen)
                 painter.drawRect(option.rect.adjusted(1, 1, -2, -2))

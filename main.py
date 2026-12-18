@@ -83,7 +83,7 @@ import ctypes
 
 import can
 
-from PyQt6.QtCore import Qt, QTimer, QDateTime, QPoint
+from PyQt6.QtCore import Qt, QTimer, QDateTime, QPoint, QSize
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QPushButton, QLabel,
     QMessageBox, QInputDialog, QLineEdit, QWidget, QHBoxLayout, QSlider,
@@ -106,6 +106,7 @@ from src.import_dialog import ImportDialog
 from src.docs_tab import DocsTab
 from src.ai_assistant.ai_panel import CANCopilotPanel
 from src.version import __version__
+from src.theme import theme_manager, create_theme_icon, apply_windows_titlebar_theme
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -236,6 +237,8 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
         self._load_stylesheet()
+        theme_manager.theme_changed.connect(self._apply_theme)
+        self._apply_theme(theme_manager.current_theme)
 
         # Timer de gravação
         self.record_timer = QTimer()
@@ -260,17 +263,6 @@ class MainWindow(QMainWindow):
         from PyQt6.QtGui import QAction
 
         menubar = self.menuBar()
-        menubar.setStyleSheet(
-            "QMenuBar { background-color: #202024; color: white; padding: 0px 4px; }"
-            "QMenuBar::item { background: transparent; padding: 5px 14px; border-radius: 4px; }"
-            "QMenuBar::item:selected { background-color: #2e3035; }"
-            "QMenu { background-color: #202024; color: white; border: 1px solid #323238;"
-            "        min-width: 220px; padding: 4px 0px; }"
-            "QMenu::item { padding: 6px 20px; }"
-            "QMenu::item:selected { background-color: #3b82f6; }"
-            "QMenu::item:disabled { color: #52525b; }"
-            "QMenu::separator { height: 1px; background: #323238; margin: 4px 8px; }"
-        )
 
         # ── Menu Arquivo ───────────────────────────────────────────────────────
         menu_file = menubar.addMenu("Arquivo")
@@ -351,49 +343,44 @@ class MainWindow(QMainWindow):
         menu_ai.addAction(action_clear_ai)
 
 
-        # ── Corner widget: Gravar | Status | Tomada CAN | Sobre ─────────
-        corner = QWidget()
-        corner.setStyleSheet("background-color: #202024;")
-        corner_layout = QHBoxLayout(corner)
+        # ── Corner widget: Gravar | Status | Tomada CAN | Tema | Sobre ─────────
+        self.corner_widget = QWidget()
+        corner_layout = QHBoxLayout(self.corner_widget)
         corner_layout.setContentsMargins(0, 0, 8, 0)
-        corner_layout.setSpacing(8)
+        corner_layout.setSpacing(6)
 
         self.btn_record = QPushButton("Gravar")
         self.btn_record.setCheckable(True)
         self.btn_record.clicked.connect(self._toggle_recording)
         self.btn_record.setMinimumWidth(90)
-        self.btn_record.setStyleSheet(
-            "QPushButton { background-color: #2e3035; color: white; padding: 4px 10px;"
-            " border-radius: 4px; font-size: 12px; min-width: 90px; }"
-            "QPushButton:checked { background-color: #e83f5b; color: white; }"
-        )
 
         self.lbl_status = QLabel("Desconectado")
-        self.lbl_status.setStyleSheet(
-            "color: #a1a1aa; font-weight: bold; font-size: 11px; padding: 0 4px;"
-        )
 
         # Botão com ícone de tomada para gerenciar conexão CAN rapidamente
         self.btn_conn_toggle = QPushButton("🔌 Conectar")
         self.btn_conn_toggle.setToolTip("Conectar ao barramento CAN...")
         self.btn_conn_toggle.clicked.connect(self._on_conn_toggle_clicked)
-        self._update_connection_button_ui(connected=False)
+        self.is_connected = False
+
+        # Botão compacto para inverter o tema (Claro / Escuro) ao lado do botão Conectar
+        self.btn_theme_toggle = QPushButton()
+        self.btn_theme_toggle.setObjectName("btn_theme_toggle")
+        self.btn_theme_toggle.setFixedSize(26, 24)
+        self.btn_theme_toggle.setIconSize(QSize(14, 14))
+        self.btn_theme_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_theme_toggle.clicked.connect(self._toggle_theme)
 
         self.btn_about = QPushButton("Sobre")
         self.btn_about.setToolTip("Sobre o CANweaver")
         self.btn_about.clicked.connect(self._show_about)
-        self.btn_about.setStyleSheet(
-            "QPushButton { background-color: #2e3035; color: #93c5fd; font-size: 11px; font-weight: bold;"
-            " border: 1px solid #3b82f6; border-radius: 4px; padding: 4px 8px; }"
-            "QPushButton:hover { background-color: #1d4ed8; color: white; }"
-        )
 
         corner_layout.addWidget(self.btn_record)
         corner_layout.addWidget(self.lbl_status)
         corner_layout.addWidget(self.btn_conn_toggle)
+        corner_layout.addWidget(self.btn_theme_toggle)
         corner_layout.addWidget(self.btn_about)
 
-        menubar.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+        menubar.setCornerWidget(self.corner_widget, Qt.Corner.TopRightCorner)
 
         # ── Abas e Player Bar ────────────────────────────────────────────────
         tab_widget = QTabWidget()
@@ -411,12 +398,6 @@ class MainWindow(QMainWindow):
         
         # ── Player Bar (Controles de Playback) ────────────────────────────────
         self.player_bar = QWidget()
-        self.player_bar.setStyleSheet("""
-            QWidget#PlayerBar {
-                background-color: #18181b;
-                border-top: 1px solid #323238;
-            }
-        """)
         self.player_bar.setObjectName("PlayerBar")
         player_layout = QHBoxLayout(self.player_bar)
         player_layout.setContentsMargins(16, 8, 16, 8)
@@ -433,10 +414,6 @@ class MainWindow(QMainWindow):
         self.btn_player_stop = QPushButton("⏹ Parar")
         self.btn_player_stop.setToolTip("Parar reprodução e voltar ao início")
         self.btn_player_stop.setFixedWidth(80)
-        self.btn_player_stop.setStyleSheet(
-            "QPushButton { background-color: #27272a; color: #f87171; border: 1px solid #451a1a; border-radius: 4px; padding: 5px 12px; font-weight: bold; font-size: 11px; }"
-            "QPushButton:hover { background-color: #451a1a; color: white; }"
-        )
         self.btn_player_stop.clicked.connect(self._stop_playback)
 
         # Botão Loop
@@ -444,54 +421,15 @@ class MainWindow(QMainWindow):
         self.btn_player_loop.setToolTip("Repetir reprodução continuamente")
         self.btn_player_loop.setCheckable(True)
         self.btn_player_loop.setFixedWidth(75)
-        self.btn_player_loop.setStyleSheet("""
-            QPushButton {
-                background-color: #202024;
-                color: #a1a1aa;
-                border: 1px solid #323238;
-                border-radius: 4px;
-                padding: 5px 10px;
-                font-weight: bold;
-                font-size: 11px;
-            }
-            QPushButton:hover {
-                background-color: #2e3035;
-                color: white;
-            }
-            QPushButton:checked {
-                background-color: #1e3a8a;
-                color: #93c5fd;
-                border-color: #3b82f6;
-            }
-        """)
         self.btn_player_loop.toggled.connect(self._toggle_playback_loop)
 
         # Seletor de Velocidade
-        lbl_speed = QLabel("Vel:")
-        lbl_speed.setStyleSheet("color: #71717a; font-size: 11px; font-weight: bold;")
-        
+        self.lbl_player_speed = QLabel("Vel:")
+
         self.cb_player_speed = QComboBox()
         self.cb_player_speed.addItems(["0.25x", "0.5x", "1.0x", "2.0x", "5.0x", "10.0x"])
         self.cb_player_speed.setCurrentText("1.0x")
         self.cb_player_speed.setToolTip("Velocidade de reprodução")
-        self.cb_player_speed.setStyleSheet("""
-            QComboBox {
-                background-color: #202024;
-                color: #e4e4e7;
-                border: 1px solid #323238;
-                border-radius: 4px;
-                padding: 3px 8px;
-                font-size: 11px;
-                font-weight: bold;
-            }
-            QComboBox QAbstractItemView {
-                background-color: #202024;
-                color: #f4f4f5;
-                selection-background-color: #0284c7;
-                selection-color: white;
-                border: 1px solid #323238;
-            }
-        """)
         self.cb_player_speed.currentTextChanged.connect(self._on_speed_changed)
 
         # Status
@@ -500,32 +438,23 @@ class MainWindow(QMainWindow):
 
         # Nome do arquivo
         self.lbl_player_info = QLabel("Arquivo:")
-        self.lbl_player_info.setStyleSheet("color: #d4d4d8; font-size: 11px; font-weight: 500;")
 
         # Slider da agulha de tempo
         self.playback_slider = ClickableSlider(Qt.Orientation.Horizontal)
         self.playback_slider.setRange(0, 1000)
         self.playback_slider.setToolTip("Arraste ou clique para navegar na linha do tempo do Playback")
         self.playback_slider.sliderMoved.connect(self._on_seek)
-        self.playback_slider.setStyleSheet("""
-            QSlider::groove:horizontal { border: 1px solid #323238; height: 8px; background: #202024; border-radius: 4px; }
-            QSlider::sub-page:horizontal { background: #3b82f6; border-radius: 4px; }
-            QSlider::handle:horizontal { background: #ffffff; border: 2px solid #3b82f6; width: 16px; margin-top: -4px; margin-bottom: -4px; border-radius: 8px; }
-            QSlider::handle:horizontal:hover { background: #93c5fd; border-color: #60a5fa; }
-        """)
 
         # Contadores de frames e porcentagem
         self.lbl_player_frame = QLabel("0 / 0 frames")
-        self.lbl_player_frame.setStyleSheet("color: #a1a1aa; font-size: 11px; min-width: 100px;")
 
         self.lbl_player_progress = QLabel("0%")
-        self.lbl_player_progress.setStyleSheet("color: white; font-weight: bold; font-size: 11px; min-width: 40px;")
         self.lbl_player_progress.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
         player_layout.addWidget(self.btn_play_pause)
         player_layout.addWidget(self.btn_player_stop)
         player_layout.addWidget(self.btn_player_loop)
-        player_layout.addWidget(lbl_speed)
+        player_layout.addWidget(self.lbl_player_speed)
         player_layout.addWidget(self.cb_player_speed)
         player_layout.addWidget(self.lbl_player_status)
         player_layout.addWidget(self.lbl_player_info)
@@ -921,12 +850,117 @@ class MainWindow(QMainWindow):
                 self._start_worker(config)
 
     def _load_stylesheet(self):
-        qss_path = os.path.join(BASE_DIR, "assets", "style.qss")
-        try:
-            with open(qss_path, "r", encoding="utf-8") as f:
-                self.setStyleSheet(f.read())
-        except Exception as e:
-            print(f"Não foi possível carregar o style.qss: {e}")
+        app = QApplication.instance()
+        if not theme_manager._connected_to_system:
+            theme_manager.initialize(app)
+        else:
+            apply_windows_titlebar_theme(self, is_dark=theme_manager.is_dark)
+
+    def _toggle_theme(self):
+        """Inverte o tema atual do programa (Claro <-> Escuro)."""
+        theme_manager.toggle_theme(QApplication.instance())
+
+    def _apply_theme(self, mode: str):
+        """Atualiza os estilos dinâmicos da janela principal conforme o tema ativo."""
+        t = theme_manager.tokens
+        apply_windows_titlebar_theme(self, is_dark=(mode == "dark"))
+
+        if hasattr(self, "corner_widget"):
+            self.corner_widget.setStyleSheet(f"background-color: {t['bg_elevated']};")
+
+        if hasattr(self, "btn_record"):
+            self.btn_record.setStyleSheet(
+                f"QPushButton {{ background-color: {t['bg_btn_neutral']}; color: {t['text_primary']}; "
+                f"border: 1px solid {t['border']}; padding: 4px 10px; border-radius: 4px; font-size: 12px; min-width: 90px; }}"
+                f"QPushButton:hover {{ background-color: {t['bg_btn_neutral_hover']}; color: {t['text_strong']}; }}"
+                f"QPushButton:checked {{ background-color: {t['danger']}; color: white; border-color: {t['danger']}; }}"
+            )
+
+        if hasattr(self, "lbl_status"):
+            self.lbl_status.setStyleSheet(
+                f"color: {t['text_secondary']}; font-weight: bold; font-size: 11px; padding: 0 4px;"
+            )
+
+        if hasattr(self, "btn_conn_toggle"):
+            self._update_connection_button_ui(connected=getattr(self, "is_connected", False))
+
+        if hasattr(self, "btn_theme_toggle"):
+            self.btn_theme_toggle.setIcon(create_theme_icon(mode, size=14))
+            next_label = "claro" if mode == "dark" else "escuro"
+            self.btn_theme_toggle.setToolTip(f"Inverter tema do programa (alternar para tema {next_label})")
+            self.btn_theme_toggle.setStyleSheet(
+                f"QPushButton {{ background-color: {t['bg_btn_neutral']}; border: 1px solid {t['border_strong']}; "
+                f"border-radius: 4px; padding: 2px; }}"
+                f"QPushButton:hover {{ background-color: {t['bg_btn_neutral_hover']}; border-color: {t['accent']}; }}"
+            )
+
+        if hasattr(self, "btn_about"):
+            self.btn_about.setStyleSheet(
+                f"QPushButton {{ background-color: {t['bg_btn_neutral']}; color: {t['accent_soft']}; font-size: 11px; font-weight: bold;"
+                f" border: 1px solid {t['accent']}; border-radius: 4px; padding: 4px 8px; }}"
+                f"QPushButton:hover {{ background-color: {t['accent_hover']}; color: white; }}"
+            )
+
+        if hasattr(self, "player_bar"):
+            self.player_bar.setStyleSheet(f"""
+                QWidget#PlayerBar {{
+                    background-color: {t['bg_panel']};
+                    border-top: 1px solid {t['border_subtle']};
+                }}
+            """)
+            self.btn_player_stop.setStyleSheet(
+                f"QPushButton {{ background-color: {t['bg_subtle']}; color: {t['danger_text']}; "
+                f"border: 1px solid {t['danger_border']}; border-radius: 4px; padding: 5px 12px; font-weight: bold; font-size: 11px; }}"
+                f"QPushButton:hover {{ background-color: {t['danger_bg']}; color: {t['danger_text_soft']}; }}"
+            )
+            self.btn_player_loop.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {t['bg_elevated']};
+                    color: {t['text_secondary']};
+                    border: 1px solid {t['border_subtle']};
+                    border-radius: 4px;
+                    padding: 5px 10px;
+                    font-weight: bold;
+                    font-size: 11px;
+                }}
+                QPushButton:hover {{
+                    background-color: {t['bg_btn_neutral_hover']};
+                    color: {t['text_strong']};
+                }}
+                QPushButton:checked {{
+                    background-color: {t['accent_bg']};
+                    color: {t['accent_soft']};
+                    border-color: {t['accent']};
+                }}
+            """)
+            self.lbl_player_speed.setStyleSheet(f"color: {t['text_muted']}; font-size: 11px; font-weight: bold;")
+            self.cb_player_speed.setStyleSheet(f"""
+                QComboBox {{
+                    background-color: {t['bg_input']};
+                    color: {t['text_primary']};
+                    border: 1px solid {t['border_subtle']};
+                    border-radius: 4px;
+                    padding: 3px 8px;
+                    font-size: 11px;
+                    font-weight: bold;
+                }}
+                QComboBox QAbstractItemView {{
+                    background-color: {t['bg_surface']};
+                    color: {t['text_primary']};
+                    selection-background-color: {t['accent']};
+                    selection-color: white;
+                    border: 1px solid {t['border_strong']};
+                }}
+            """)
+            self.lbl_player_info.setStyleSheet(f"color: {t['text_primary']}; font-size: 11px; font-weight: 500;")
+            self.playback_slider.setStyleSheet(f"""
+                QSlider::groove:horizontal {{ border: 1px solid {t['border_subtle']}; height: 8px; background: {t['bg_elevated']}; border-radius: 4px; }}
+                QSlider::sub-page:horizontal {{ background: {t['accent']}; border-radius: 4px; }}
+                QSlider::handle:horizontal {{ background: #ffffff; border: 2px solid {t['accent']}; width: 16px; margin-top: -4px; margin-bottom: -4px; border-radius: 8px; }}
+                QSlider::handle:horizontal:hover {{ background: {t['accent_bg']}; border-color: {t['accent_hover']}; }}
+            """)
+            self.lbl_player_frame.setStyleSheet(f"color: {t['text_secondary']}; font-size: 11px; min-width: 100px;")
+            self.lbl_player_progress.setStyleSheet(f"color: {t['text_strong']}; font-weight: bold; font-size: 11px; min-width: 40px;")
 
     # ------------------------------------------------------------------
     # Conexão
@@ -1291,21 +1325,22 @@ class MainWindow(QMainWindow):
 
     def _update_connection_button_ui(self, connected: bool):
         self.is_connected = connected
+        t = theme_manager.tokens
         if connected:
             self.btn_conn_toggle.setText("🔌 Conectado ▼")
             self.btn_conn_toggle.setToolTip("Barramento conectado. Clique para desconectar, derrubar interface ou trocar dispositivo.")
             self.btn_conn_toggle.setStyleSheet(
-                "QPushButton { background-color: #064e3b; color: #6ee7b7; font-size: 11px; font-weight: bold;"
-                " border: 1px solid #10b981; border-radius: 4px; padding: 4px 8px; }"
-                "QPushButton:hover { background-color: #047857; color: white; }"
+                f"QPushButton {{ background-color: {t['success_bg']}; color: {t['success_text']}; font-size: 11px; font-weight: bold;"
+                f" border: 1px solid {t['success']}; border-radius: 4px; padding: 4px 8px; }}"
+                f"QPushButton:hover {{ background-color: {t['success_hover']}; color: white; }}"
             )
         else:
             self.btn_conn_toggle.setText("🔌 Conectar")
             self.btn_conn_toggle.setToolTip("Conectar ao barramento CAN...")
             self.btn_conn_toggle.setStyleSheet(
-                "QPushButton { background-color: #1e293b; color: #94a3b8; font-size: 11px; font-weight: bold;"
-                " border: 1px solid #475569; border-radius: 4px; padding: 4px 8px; }"
-                "QPushButton:hover { background-color: #2563eb; color: white; border-color: #3b82f6; }"
+                f"QPushButton {{ background-color: {t['conn_off_bg']}; color: {t['conn_off_text']}; font-size: 11px; font-weight: bold;"
+                f" border: 1px solid {t['conn_off_border']}; border-radius: 4px; padding: 4px 8px; }}"
+                f"QPushButton:hover {{ background-color: {t['accent']}; color: white; border-color: {t['accent']}; }}"
             )
 
     def _on_conn_toggle_clicked(self):
@@ -1314,22 +1349,6 @@ class MainWindow(QMainWindow):
             return
 
         menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background-color: #27272a;
-                color: #e4e4e7;
-                border: 1px solid #3f3f46;
-                padding: 4px;
-            }
-            QMenu::item {
-                padding: 6px 16px;
-                border-radius: 3px;
-            }
-            QMenu::item:selected {
-                background-color: #3b82f6;
-                color: white;
-            }
-        """)
 
         act_disconnect = menu.addAction("🔌 Desconectar Barramento")
         act_disconnect.setToolTip("Para a captura de frames e libera a porta.")
@@ -1585,6 +1604,7 @@ if __name__ == "__main__":
         pass
 
     app = QApplication(sys.argv)
+    theme_manager.initialize(app)
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

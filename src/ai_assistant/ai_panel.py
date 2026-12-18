@@ -20,6 +20,7 @@ from src.ai_assistant.ai_config import load_ai_config, save_ai_config
 from src.ai_assistant.ai_dialogs import AIConfigDialog
 from src.ai_assistant.ai_client import AICopilotWorker
 from src.ai_assistant.action_capture import ActionCaptureEngine
+from src.theme import theme_manager
 
 
 class CANCopilotInput(QTextEdit):
@@ -46,8 +47,9 @@ class UserBubbleWidget(QWidget):
         layout.addStretch()
 
         self.bubble = QFrame()
+        self.bubble.setObjectName("UserBubble")
         self.bubble.setStyleSheet("""
-            QFrame {
+            QFrame#UserBubble {
                 background-color: #0284c7;
                 color: #ffffff;
                 border-radius: 18px;
@@ -78,29 +80,23 @@ class AIBubbleWidget(QWidget):
     def __init__(self, text: str = "", is_streaming: bool = False, parent=None):
         super().__init__(parent)
         self.is_streaming = is_streaming
-        
+        self._raw_text = text
+        self._is_error = False
+        self._error_msg = ""
+        self._allow_retry = True
+
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 4, 40, 4)
         layout.setSpacing(0)
 
         self.bubble = QFrame()
-        self.bubble.setStyleSheet("""
-            QFrame {
-                background-color: #27272a;
-                color: #e4e4e7;
-                border: 1px solid #3f3f46;
-                border-radius: 18px;
-                border-bottom-left-radius: 3px;
-                padding: 10px 14px;
-            }
-        """)
+        self.bubble.setObjectName("AIBubble")
         self.bubble_layout = QVBoxLayout(self.bubble)
         self.bubble_layout.setContentsMargins(12, 10, 12, 10)
         self.bubble_layout.setSpacing(8)
 
         # Cabeçalho do Copilot
         self.hdr = QLabel("CAN Copilot")
-        self.hdr.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: bold; background: transparent;")
         self.bubble_layout.addWidget(self.hdr)
 
         # Conteúdo de Texto
@@ -108,11 +104,11 @@ class AIBubbleWidget(QWidget):
         self.lbl_text.setWordWrap(True)
         self.lbl_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.LinksAccessibleByMouse)
         self.lbl_text.setOpenExternalLinks(True)
-        self.lbl_text.setStyleSheet("color: #f4f4f5; font-size: 12px; line-height: 1.5; background: transparent;")
         self.bubble_layout.addWidget(self.lbl_text)
 
         # Container para botões de ação
         self.actions_box = QWidget()
+        self.actions_box.setStyleSheet("background: transparent;")
         self.actions_layout = QVBoxLayout(self.actions_box)
         self.actions_layout.setContentsMargins(0, 4, 0, 0)
         self.actions_layout.setSpacing(6)
@@ -124,29 +120,59 @@ class AIBubbleWidget(QWidget):
 
         if text:
             self.set_content(text)
+        else:
+            self.apply_theme()
+
+    def apply_theme(self):
+        if self._is_error:
+            self.set_error(self._error_msg, allow_retry=self._allow_retry)
+        elif self._raw_text:
+            self.set_content(self._raw_text)
+        else:
+            t = theme_manager.tokens
+            self.hdr.setStyleSheet(f"color: {t['accent_text']}; font-size: 11px; font-weight: bold; background: transparent;")
+            self.lbl_text.setStyleSheet(f"color: {t['ai_bubble_text']}; font-size: 12px; line-height: 1.5; background: transparent;")
+            self.bubble.setStyleSheet(f"""
+                QFrame#AIBubble {{
+                    background-color: {t['ai_bubble_bg']};
+                    color: {t['ai_bubble_text']};
+                    border: 1px solid {t['ai_bubble_border']};
+                    border-radius: 18px;
+                    border-bottom-left-radius: 3px;
+                    padding: 10px 14px;
+                }}
+            """)
 
     def set_content(self, text: str):
+        self._raw_text = text
+        self._is_error = False
+        t = theme_manager.tokens
         # Restaura estilo normal
         self.hdr.setText("CAN Copilot")
-        self.hdr.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: bold; background: transparent;")
-        self.bubble.setStyleSheet("""
-            QFrame {
-                background-color: #27272a;
-                color: #e4e4e7;
-                border: 1px solid #3f3f46;
+        self.hdr.setStyleSheet(f"color: {t['accent_text']}; font-size: 11px; font-weight: bold; background: transparent; border: none;")
+        self.lbl_text.setStyleSheet(f"color: {t['ai_bubble_text']}; font-size: 12px; line-height: 1.5; background: transparent; border: none;")
+        self.bubble.setStyleSheet(f"""
+            QFrame#AIBubble {{
+                background-color: {t['ai_bubble_bg']};
+                color: {t['ai_bubble_text']};
+                border: 1px solid {t['ai_bubble_border']};
                 border-radius: 18px;
                 border-bottom-left-radius: 3px;
                 padding: 10px 14px;
-            }
+            }}
         """)
 
         # Remove blocos de ação do texto visível
         clean_text = re.sub(r'```(?:json:create_widget|json:apply_filter|markdown:update_doc)[\s\S]*?```', '', text).strip()
-        
+
         # Formatação rica básica
         html = clean_text.replace("\n", "<br>")
         html = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', html)
-        html = re.sub(r'`(.*?)`', r"<code style='background-color: #18181b; padding: 2px 4px; border-radius: 4px; color: #38bdf8; font-family: monospace;'>\1</code>", html)
+        html = re.sub(
+            r'`(.*?)`',
+            rf"<code style='background-color: {t['code_bg']}; padding: 2px 4px; border-radius: 4px; color: {t['code_text']}; font-family: monospace;'>\1</code>",
+            html
+        )
         self.lbl_text.setText(html)
 
         # Extrai e renderiza botões de ação
@@ -154,21 +180,25 @@ class AIBubbleWidget(QWidget):
 
     def set_error(self, err_msg: str, allow_retry: bool = True):
         """Apresenta a mensagem em formato de erro e adiciona botão de retentativa."""
+        self._is_error = True
+        self._error_msg = err_msg
+        self._allow_retry = allow_retry
+        t = theme_manager.tokens
         self.hdr.setText("CAN Copilot • Falha na requisição")
-        self.hdr.setStyleSheet("color: #ef4444; font-size: 11px; font-weight: bold; background: transparent;")
-        self.bubble.setStyleSheet("""
-            QFrame {
-                background-color: #201416;
-                color: #fecaca;
-                border: 1px solid #7f1d1d;
+        self.hdr.setStyleSheet(f"color: {t['danger']}; font-size: 11px; font-weight: bold; background: transparent;")
+        self.bubble.setStyleSheet(f"""
+            QFrame#AIBubble {{
+                background-color: {t['danger_bg_soft']};
+                color: {t['danger_text_soft']};
+                border: 1px solid {t['danger_border']};
                 border-radius: 18px;
                 border-bottom-left-radius: 3px;
                 padding: 10px 14px;
-            }
+            }}
         """)
 
         clean_err = err_msg.replace("\n", "<br>")
-        self.lbl_text.setText(f"<span style='color: #fca5a5;'>{clean_err}</span>")
+        self.lbl_text.setText(f"<span style='color: {t['danger_text']};'>{clean_err}</span>")
 
         # Limpa ações anteriores
         while self.actions_layout.count():
@@ -281,7 +311,10 @@ class CANCopilotPanel(QWidget):
         self.capture_engine.capture_progress.connect(self._on_capture_progress)
         self.capture_engine.capture_finished.connect(self._on_capture_finished)
 
+        self._last_status = ("ready", "Pronto")
         self._build_ui()
+        theme_manager.theme_changed.connect(self._apply_theme)
+        self._apply_theme(theme_manager.current_theme)
         self._populate_model_selector()
         self._update_record_button_text()
         self._set_status("ready", "Pronto")
@@ -294,15 +327,17 @@ class CANCopilotPanel(QWidget):
 
     def _set_status(self, kind: str, text: str):
         """Atualiza o status com uma bolinha colorida em HTML universal."""
+        self._last_status = (kind, text)
+        t = theme_manager.tokens
         colors = {
             "ready": "#22c55e",
             "recording": "#ef4444",
             "thinking": "#eab308",
             "error": "#ef4444",
-            "info": "#38bdf8",
+            "info": t["accent_text"],
         }
-        c = colors.get(kind, "#a1a1aa")
-        self.lbl_status.setText(f"<span style='color: {c}; font-size: 13px;'>●</span> <span style='color: #d4d4d8;'>{text}</span>")
+        c = colors.get(kind, t["text_secondary"])
+        self.lbl_status.setText(f"<span style='color: {c}; font-size: 13px;'>●</span> <span style='color: {t['text_primary']};'>{text}</span>")
 
     def _update_record_button_text(self):
         cfg = load_ai_config()
@@ -319,54 +354,22 @@ class CANCopilotPanel(QWidget):
         toolbar = QHBoxLayout()
         toolbar.setSpacing(6)
 
-        title_lbl = QLabel("<b>CAN Copilot</b>")
-        title_lbl.setStyleSheet("font-size: 13px; color: #38bdf8; font-weight: bold;")
+        self.title_lbl = QLabel("<b>CAN Copilot</b>")
         
         self.cb_quick_model = QComboBox()
         self.cb_quick_model.setToolTip("Selecione o modelo de IA diretamente")
-        self.cb_quick_model.setStyleSheet("""
-            QComboBox {
-                background-color: #202024;
-                color: #38bdf8;
-                border: 1px solid #323238;
-                border-radius: 4px;
-                padding: 3px 8px;
-                font-size: 11px;
-                font-weight: bold;
-                min-width: 140px;
-            }
-            QComboBox:hover {
-                border-color: #38bdf8;
-            }
-            QComboBox QAbstractItemView {
-                background-color: #202024;
-                color: #f4f4f5;
-                selection-background-color: #0284c7;
-                selection-color: white;
-                border: 1px solid #323238;
-                padding: 4px;
-            }
-        """)
         self.cb_quick_model.currentTextChanged.connect(self._on_quick_model_changed)
 
-        toolbar.addWidget(title_lbl)
+        toolbar.addWidget(self.title_lbl)
         toolbar.addWidget(self.cb_quick_model)
         toolbar.addStretch()
 
         self.btn_clear = QPushButton("Limpar")
         self.btn_clear.setToolTip("Limpar histórico da conversa")
-        self.btn_clear.setStyleSheet(
-            "QPushButton { background-color: #202024; color: #e1e1e6; border: 1px solid #323238; border-radius: 4px; font-size: 11px; padding: 4px 10px; font-weight: 500; }"
-            "QPushButton:hover { background-color: #2e3035; color: white; }"
-        )
         self.btn_clear.clicked.connect(self.clear_context)
 
         self.btn_config = QPushButton("Configurar API")
         self.btn_config.setToolTip("Configurar Chave de API, Modelo e Duração")
-        self.btn_config.setStyleSheet(
-            "QPushButton { background-color: #202024; color: #e1e1e6; border: 1px solid #323238; border-radius: 4px; font-size: 11px; padding: 4px 10px; font-weight: 500; }"
-            "QPushButton:hover { background-color: #2e3035; color: white; }"
-        )
         self.btn_config.clicked.connect(self._open_config_dialog)
 
         toolbar.addWidget(self.btn_clear)
@@ -377,16 +380,8 @@ class CANCopilotPanel(QWidget):
         # ── Área de Mensagens (ScrollArea com Balões) ───────────
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setStyleSheet("""
-            QScrollArea {
-                background-color: #121214;
-                border: 1px solid #27272a;
-                border-radius: 8px;
-            }
-        """)
         
         self.chat_container = QWidget()
-        self.chat_container.setStyleSheet("background-color: #121214;")
         self.chat_layout = QVBoxLayout(self.chat_container)
         self.chat_layout.setContentsMargins(6, 10, 6, 10)
         self.chat_layout.setSpacing(10)
@@ -397,21 +392,15 @@ class CANCopilotPanel(QWidget):
 
         # ── Badge de Anexo Pendente ──────────────────────────────
         self.attachment_badge = QFrame()
-        self.attachment_badge.setStyleSheet("background-color: #202024; border: 1px solid #0284c7; border-radius: 6px; padding: 4px 8px;")
         att_layout = QHBoxLayout(self.attachment_badge)
         att_layout.setContentsMargins(4, 2, 4, 2)
         att_layout.setSpacing(6)
 
         self.lbl_att_name = QLabel("Anexo")
-        self.lbl_att_name.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: bold;")
         
         self.btn_remove_att = QPushButton("✕")
         self.btn_remove_att.setFixedSize(18, 18)
         self.btn_remove_att.setToolTip("Remover anexo")
-        self.btn_remove_att.setStyleSheet(
-            "QPushButton { background: transparent; color: #ef4444; border: none; font-weight: bold; font-size: 12px; }"
-            "QPushButton:hover { color: #f87171; }"
-        )
         self.btn_remove_att.clicked.connect(self._remove_attachment)
 
         att_layout.addWidget(self.lbl_att_name, 1)
@@ -421,24 +410,15 @@ class CANCopilotPanel(QWidget):
 
         # ── Barra de Ações: Gravar / Anexar / Status ────────────
         self.record_bar = QFrame()
-        self.record_bar.setStyleSheet("background-color: #1a1a1e; border: 1px solid #27272a; border-radius: 6px; padding: 4px;")
         rec_layout = QHBoxLayout(self.record_bar)
         rec_layout.setContentsMargins(4, 2, 4, 2)
         rec_layout.setSpacing(6)
 
         self.btn_record_action = QPushButton("Gravar Ação (3s)")
-        self.btn_record_action.setStyleSheet(
-            "QPushButton { background-color: #27272a; color: #f87171; border: 1px solid #451a1a; border-radius: 4px; padding: 4px 10px; font-weight: bold; font-size: 11px; }"
-            "QPushButton:hover { background-color: #451a1a; color: white; }"
-        )
         self.btn_record_action.clicked.connect(self._prompt_and_record_action)
 
         self.btn_attach_file = QPushButton("Anexar Arquivo")
         self.btn_attach_file.setToolTip("Anexar arquivo de log, DBC, CSV ou notas (.md, .txt)")
-        self.btn_attach_file.setStyleSheet(
-            "QPushButton { background-color: #27272a; color: #93c5fd; border: 1px solid #1e3a8a; border-radius: 4px; padding: 4px 10px; font-weight: bold; font-size: 11px; }"
-            "QPushButton:hover { background-color: #1e3a8a; color: white; }"
-        )
         self.btn_attach_file.clicked.connect(self._prompt_attach_file)
 
         self.pbar_capture = QProgressBar()
@@ -446,11 +426,9 @@ class CANCopilotPanel(QWidget):
         self.pbar_capture.setValue(0)
         self.pbar_capture.setTextVisible(False)
         self.pbar_capture.setFixedHeight(6)
-        self.pbar_capture.setStyleSheet("QProgressBar { background: #27272a; border: none; border-radius: 3px; } QProgressBar::chunk { background: #ef4444; border-radius: 3px; }")
         self.pbar_capture.hide()
 
         self.lbl_status = QLabel()
-        self.lbl_status.setStyleSheet("color: #a1a1aa; font-size: 11px;")
 
         rec_layout.addWidget(self.btn_record_action)
         rec_layout.addWidget(self.btn_attach_file)
@@ -467,20 +445,6 @@ class CANCopilotPanel(QWidget):
         self.txt_input = CANCopilotInput()
         self.txt_input.setFixedHeight(50)
         self.txt_input.setPlaceholderText("Pergunte ao CAN Copilot (Enter para enviar)...")
-        self.txt_input.setStyleSheet("""
-            QTextEdit {
-                background-color: #18181b;
-                color: #ffffff;
-                border: 1px solid #323238;
-                border-radius: 8px;
-                padding: 6px 10px;
-                font-size: 12px;
-                font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-            }
-            QTextEdit:focus {
-                border: 1px solid #0284c7;
-            }
-        """)
         self.txt_input.send_requested.connect(self.send_message)
 
         self.btn_send = QPushButton("Enviar")
@@ -498,6 +462,94 @@ class CANCopilotPanel(QWidget):
 
         # Mensagem inicial de boas-vindas
         self._add_welcome_bubble()
+
+    def _apply_theme(self, mode: str):
+        t = theme_manager.tokens
+        self.title_lbl.setStyleSheet(f"font-size: 13px; color: {t['accent_text']}; font-weight: bold;")
+        self.cb_quick_model.setStyleSheet(f"""
+            QComboBox {{
+                background-color: {t['bg_input']};
+                color: {t['accent_text']};
+                border: 1px solid {t['border_subtle']};
+                border-radius: 4px;
+                padding: 3px 8px;
+                font-size: 11px;
+                font-weight: bold;
+                min-width: 140px;
+            }}
+            QComboBox:hover {{
+                border-color: {t['accent_text']};
+            }}
+            QComboBox QAbstractItemView {{
+                background-color: {t['bg_surface']};
+                color: {t['text_primary']};
+                selection-background-color: {t['accent']};
+                selection-color: white;
+                border: 1px solid {t['border_strong']};
+                padding: 4px;
+            }}
+        """)
+        neutral_btn_qss = (
+            f"QPushButton {{ background-color: {t['bg_elevated']}; color: {t['text_primary']}; "
+            f"border: 1px solid {t['border_subtle']}; border-radius: 4px; font-size: 11px; padding: 4px 10px; font-weight: 500; }}"
+            f"QPushButton:hover {{ background-color: {t['bg_btn_neutral_hover']}; color: {t['text_strong']}; }}"
+        )
+        self.btn_clear.setStyleSheet(neutral_btn_qss)
+        self.btn_config.setStyleSheet(neutral_btn_qss)
+        self.scroll_area.setStyleSheet(f"""
+            QScrollArea {{
+                background-color: {t['chat_bg']};
+                border: 1px solid {t['border']};
+                border-radius: 8px;
+            }}
+        """)
+        self.chat_container.setStyleSheet(f"background-color: {t['chat_bg']};")
+        self.attachment_badge.setStyleSheet(
+            f"background-color: {t['bg_elevated']}; border: 1px solid {t['accent_text']}; border-radius: 6px; padding: 4px 8px;"
+        )
+        self.lbl_att_name.setStyleSheet(f"color: {t['accent_text']}; font-size: 11px; font-weight: bold;")
+        self.btn_remove_att.setStyleSheet(
+            f"QPushButton {{ background: transparent; color: {t['danger']}; border: none; font-weight: bold; font-size: 12px; }}"
+            f"QPushButton:hover {{ color: {t['danger_text']}; }}"
+        )
+        self.record_bar.setStyleSheet(
+            f"background-color: {t['bg_panel']}; border: 1px solid {t['border']}; border-radius: 6px; padding: 4px;"
+        )
+        self.btn_record_action.setStyleSheet(
+            f"QPushButton {{ background-color: {t['bg_subtle']}; color: {t['danger_text']}; "
+            f"border: 1px solid {t['danger_border']}; border-radius: 4px; padding: 4px 10px; font-weight: bold; font-size: 11px; }}"
+            f"QPushButton:hover {{ background-color: {t['danger_bg']}; color: {t['danger_text_soft']}; }}"
+        )
+        self.btn_attach_file.setStyleSheet(
+            f"QPushButton {{ background-color: {t['bg_subtle']}; color: {t['accent_soft']}; "
+            f"border: 1px solid {t['accent']}; border-radius: 4px; padding: 4px 10px; font-weight: bold; font-size: 11px; }}"
+            f"QPushButton:hover {{ background-color: {t['accent']}; color: white; }}"
+        )
+        self.pbar_capture.setStyleSheet(
+            f"QProgressBar {{ background: {t['bg_subtle']}; border: none; border-radius: 3px; }} "
+            f"QProgressBar::chunk {{ background: {t['danger']}; border-radius: 3px; }}"
+        )
+        self.lbl_status.setStyleSheet(f"color: {t['text_secondary']}; font-size: 11px; border: none;")
+        self.txt_input.setStyleSheet(f"""
+            QTextEdit {{
+                background-color: {t['bg_input']};
+                color: {t['text_primary']};
+                border: 1px solid {t['border_strong']};
+                border-radius: 8px;
+                padding: 6px 10px;
+                font-size: 12px;
+                font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            }}
+            QTextEdit:focus {{
+                border: 1px solid {t['accent_text']};
+            }}
+        """)
+        for i in range(self.chat_layout.count()):
+            w = self.chat_layout.itemAt(i).widget()
+            if isinstance(w, AIBubbleWidget):
+                w.apply_theme()
+        if hasattr(self, "_last_status"):
+            self._set_status(*self._last_status)
 
     def _add_welcome_bubble(self):
         welcome_text = (

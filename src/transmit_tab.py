@@ -31,6 +31,8 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QColor
 
+from src.theme import theme_manager
+
 
 class TransmitTab(QWidget):
     """Aba de transmissão de frames CAN (single-shot e periódico)."""
@@ -40,6 +42,8 @@ class TransmitTab(QWidget):
         self.can_thread = can_thread_ref
         self.periodic_timers: dict[str, QTimer] = {}
         self._build_ui()
+        theme_manager.theme_changed.connect(self._apply_theme)
+        self._apply_theme(theme_manager.current_theme)
 
     # ------------------------------------------------------------------
     # Construção da UI
@@ -48,9 +52,8 @@ class TransmitTab(QWidget):
         layout = QVBoxLayout(self)
 
         # --- SINGLE SHOT ---
-        lbl_single = QLabel("Disparo Único (Single Shot)")
-        lbl_single.setStyleSheet("color: #a1a1aa; font-weight: bold; font-size: 14px;")
-        layout.addWidget(lbl_single)
+        self.lbl_single = QLabel("Disparo Único (Single Shot)")
+        layout.addWidget(self.lbl_single)
 
         form_single = QHBoxLayout()
         self.txt_single_id = QLineEdit()
@@ -73,9 +76,8 @@ class TransmitTab(QWidget):
         layout.addLayout(form_single)
 
         # --- PERIODIC ---
-        lbl_periodic = QLabel("Transmissão Periódica (Cíclica)")
-        lbl_periodic.setStyleSheet("color: #a1a1aa; font-weight: bold; font-size: 14px; margin-top: 20px;")
-        layout.addWidget(lbl_periodic)
+        self.lbl_periodic = QLabel("Transmissão Periódica (Cíclica)")
+        layout.addWidget(self.lbl_periodic)
 
         form_periodic = QHBoxLayout()
         self.txt_per_id = QLineEdit()
@@ -113,6 +115,11 @@ class TransmitTab(QWidget):
         btn_layout_per.addWidget(self.btn_start_all)
         btn_layout_per.addWidget(self.btn_stop_all)
         layout.addLayout(btn_layout_per)
+
+    def _apply_theme(self, mode: str):
+        t = theme_manager.tokens
+        self.lbl_single.setStyleSheet(f"color: {t['text_secondary']}; font-weight: bold; font-size: 14px;")
+        self.lbl_periodic.setStyleSheet(f"color: {t['text_secondary']}; font-weight: bold; font-size: 14px; margin-top: 20px;")
 
     # ------------------------------------------------------------------
     # Helpers
@@ -294,7 +301,7 @@ class TransmitTab(QWidget):
             item = self.tbl_periodic.item(r, 3)
             if item:
                 item.setText("Parado")
-                item.setForeground(QColor("white"))
+                item.setData(Qt.ItemDataRole.ForegroundRole, None)
 
     def clear_all(self):
         """Limpa todas as tarefas e campos — usado pelo 'Novo Projeto'."""
